@@ -13,7 +13,7 @@ Object.assign(Visao, (() => {
   } = Util;
   const {
     ROTULOS_TIPO, CLASSES_TIPO, listarCategorias, listarMateriais, movimentosDoContexto,
-    movimentosDoRegistroCompleto, obterMaterial, resumirMovimentos, rotuloOrigem,
+    movimentosDoRegistroCompleto, obterBase, obterMaterial, resumirMovimentos, rotuloOrigem,
     valorDoMovimento, variacaoDoMovimento
   } = EstoqueIntegracao;
   const abrirTelaGerenciamento = (...args) => Visao.abrirTelaGerenciamento(...args);
@@ -84,6 +84,10 @@ Object.assign(Visao, (() => {
   function abrirModalMovimentacaoEstoque(clienteId, tarefaId) {
     estado.estoqueContexto = { clienteId, tarefaId: tarefaId || '' };
     estado.estoqueLinhas = [];
+    estado.estoqueMaterialId = '';
+    estado.estoqueResultadoIndex = 0;
+    estado.estoqueResultadosAbertos = false;
+    estado.estoqueUltimoTermo = null;
     const contexto = contextoDoEstoque();
     if (!contexto) return;
 
@@ -91,69 +95,342 @@ Object.assign(Visao, (() => {
     if (!modal) return;
 
     const titulo = document.getElementById('stock-move-title');
-    if (titulo) {
-      titulo.innerHTML = contexto.tarefa
-        ? `<i class="fa-solid fa-boxes-stacked text-zinc-400 mr-2"></i> Movimentar Estoque da Atividade`
-        : `<i class="fa-solid fa-boxes-stacked text-zinc-400 mr-2"></i> Movimentar Estoque da Instalação`;
-    }
+    if (titulo) titulo.textContent = 'Movimentar estoque';
     const subtitulo = document.getElementById('stock-move-subtitle');
     if (subtitulo) {
       const codigo = contexto.tarefa ? contexto.tarefa.code : contexto.cliente.code;
       const nome = contexto.tarefa ? contexto.tarefa.text : contexto.cliente.name;
-      const tipo = contexto.cliente.recordType === 'interno' ? 'Serviço interno' : 'Obra externa';
-      subtitulo.innerHTML = `<span class="font-mono text-[10px] bg-zinc-100 border border-zinc-200 px-1.5 py-0.5 rounded font-bold text-zinc-700 mr-1">${escaparAtributo(codigo || '')}</span>${escaparAtributo(nome || '')} <span class="text-zinc-400">· ${tipo}</span>`;
+      const tipo = contexto.tarefa ? 'Atividade' : (contexto.cliente.recordType === 'interno' ? 'Serviço interno' : 'Instalação');
+      subtitulo.innerHTML = `<span class="sm-context-code">${escaparAtributo(codigo || '')}</span><span class="sm-context-name">${escaparAtributo(nome || '')}</span><span class="sm-context-kind">${tipo}</span>`;
     }
 
-    const seletorTipo = document.getElementById('stock-move-type');
-    if (seletorTipo) seletorTipo.value = 'SAIDA';
     const campoObs = document.getElementById('stock-move-obs');
     if (campoObs) campoObs.value = '';
     const campoBusca = document.getElementById('stock-move-search');
     if (campoBusca) campoBusca.value = '';
     const campoQtd = document.getElementById('stock-move-qty');
     if (campoQtd) campoQtd.value = '';
+    const detalhesObs = document.getElementById('stock-move-obs-details');
+    if (detalhesObs) detalhesObs.open = false;
 
+    definirTipoMovimentacaoEstoque('SAIDA', true);
     preencherMateriaisDoModal();
     renderizarLinhasDoModal();
     renderizarHistoricoDoModal();
     atualizarPreviewDoModal();
 
     modal.classList.remove('hidden');
+    document.body.classList.add('modal-estoque-aberto');
+    instalarAtalhosModalEstoque();
+    if (campoBusca) setTimeout(() => campoBusca.focus(), 80);
   }
 
   function fecharModalMovimentacaoEstoque() {
     const modal = document.getElementById('modal-stock-move');
     if (modal) modal.classList.add('hidden');
+    document.body.classList.remove('modal-estoque-aberto');
     estado.estoqueContexto = null;
     estado.estoqueLinhas = [];
+    estado.estoqueMaterialId = '';
+    estado.estoqueResultadosAbertos = false;
+  }
+
+  /* Fechar pelo X/Esc/Cancelar: só descarta itens com confirmação explícita. */
+  function solicitarFechamentoMovimentacaoEstoque() {
+    if (estado.estoqueLinhas.length) {
+      const confirmar = window.confirm(
+        `Descartar os ${estado.estoqueLinhas.length} item(ns) adicionados e fechar a movimentação?`
+      );
+      if (!confirmar) return;
+    }
+    fecharModalMovimentacaoEstoque();
+  }
+
+  /* -------------------------------------------------------------------
+   * Combobox de material: busca, ordenação por uso e navegação por teclado
+   * ----------------------------------------------------------------- */
+  function usoDosMateriais() {
+    const contexto = contextoDoEstoque();
+    const usadosNoContexto = new Set();
+    const frequencia = new Map();
+    try {
+      if (contexto) {
+        const movs = contexto.tarefa
+          ? movimentosDoContexto(contexto.cliente.id, contexto.tarefa.id)
+          : movimentosDoContexto(contexto.cliente.id, '');
+        movs.forEach(mov => usadosNoContexto.add(Number(mov.materialId)));
+      }
+      const base = obterBase();
+      (base.movimentacoes || []).forEach(mov => {
+        const id = Number(mov.materialId);
+        frequencia.set(id, (frequencia.get(id) || 0) + 1);
+      });
+    } catch (_) {}
+    return { usadosNoContexto, frequencia };
+  }
+
+  function materiaisDoModal() {
+    const campo = document.getElementById('stock-move-search');
+    const termo = Util.normalizarTexto(campo ? campo.value : '');
+    const { usadosNoContexto, frequencia } = usoDosMateriais();
+    return listarMateriais()
+      .filter(m => {
+        if (!termo) return true;
+        return Util.normalizarTexto(`${m.desc} ${m.categoria} ${m.id} ${m.un}`).includes(termo);
+      })
+      .sort((a, b) => {
+        const contextoA = usadosNoContexto.has(Number(a.id)) ? 0 : 1;
+        const contextoB = usadosNoContexto.has(Number(b.id)) ? 0 : 1;
+        if (contextoA !== contextoB) return contextoA - contextoB;
+        const usosA = frequencia.get(Number(a.id)) || 0;
+        const usosB = frequencia.get(Number(b.id)) || 0;
+        if (usosA !== usosB) return usosB - usosA;
+        return a.desc.localeCompare(b.desc, 'pt-BR');
+      });
   }
 
   function materiaisFiltradosDoModal() {
-    const campo = document.getElementById('stock-move-search');
-    const termo = Util.normalizarTexto(campo ? campo.value : '');
-    return listarMateriais().filter(m => {
-      if (!termo) return true;
-      return Util.normalizarTexto(`${m.desc} ${m.categoria} ${m.id}`).includes(termo);
-    });
+    return materiaisDoModal();
   }
 
   function preencherMateriaisDoModal() {
     const seletor = document.getElementById('stock-move-material');
     if (!seletor) return;
-    const atual = seletor.value;
     const lista = materiaisFiltradosDoModal();
-    seletor.innerHTML = lista.length
-      ? lista.map(m => `<option value="${m.id}">#${m.id} · ${escaparAtributo(m.desc)} — ${formatarNumero(m.qtdEstoque)} ${escaparAtributo(m.un)} · ${formatarMoeda(m.precoUnitario)}</option>`).join('')
-      : '<option value="">Nenhum material encontrado</option>';
-    if (lista.some(m => String(m.id) === atual)) seletor.value = atual;
-    else if (lista.length) seletor.value = String(lista[0].id);
+    const atual = estado.estoqueMaterialId ? String(estado.estoqueMaterialId) : '';
+    seletor.innerHTML = '<option value="">Selecione um material...</option>' + lista
+      .map(m => `<option value="${m.id}">#${m.id} · ${escaparAtributo(m.desc)} — ${formatarNumero(m.qtdEstoque)} ${escaparAtributo(m.un)} · ${formatarMoeda(m.precoUnitario)}</option>`)
+      .join('');
+    if (atual && lista.some(m => String(m.id) === atual)) seletor.value = atual;
+    else seletor.value = '';
+    /* Digitar sempre abre a lista; foco programático (após adicionar) não. */
+    if ((document.getElementById('stock-move-search')?.value || '').trim()) {
+      estado.estoqueResultadosAbertos = true;
+    }
+    renderizarResultadosMateriais();
+  }
+
+  function renderizarResultadosMateriais() {
+    const container = document.getElementById('stock-move-results');
+    const campo = document.getElementById('stock-move-search');
+    if (!container) return;
+    const termo = (campo ? campo.value : '').trim();
+    if (estado.estoqueUltimoTermo !== termo) {
+      estado.estoqueUltimoTermo = termo;
+      estado.estoqueResultadoIndex = 0;
+    }
+    const { usadosNoContexto, frequencia } = usoDosMateriais();
+    const lista = materiaisDoModal();
+    const limite = termo ? 40 : 8;
+    const exibidos = lista.slice(0, limite);
+    estado.estoqueResultados = exibidos;
+
+    const aberto = !!estado.estoqueResultadosAbertos;
+    container.classList.toggle('aberto', aberto);
+    if (campo) campo.setAttribute('aria-expanded', String(aberto));
+
+    if (!exibidos.length) {
+      container.innerHTML = `<div class="sm-result-vazio"><i class="fa-solid fa-magnifying-glass"></i> Nenhum material encontrado para “${escaparAtributo(termo)}”.</div>`;
+      return;
+    }
+
+    if (estado.estoqueResultadoIndex >= exibidos.length) estado.estoqueResultadoIndex = 0;
+    container.innerHTML = `
+      <div class="sm-results-head">${termo ? `${exibidos.length} resultado(s)` : 'Sugestões por uso e catálogo'}</div>
+      ${exibidos.map((m, indice) => {
+        const usadoAqui = usadosNoContexto.has(Number(m.id));
+        const usos = frequencia.get(Number(m.id)) || 0;
+        const ativo = indice === estado.estoqueResultadoIndex;
+        const semSaldo = Number(m.qtdEstoque) <= 0;
+        const selecionado = String(estado.estoqueMaterialId) === String(m.id);
+        return `<button type="button" role="option" id="stock-move-opt-${m.id}" aria-selected="${ativo}"
+          class="sm-result ${ativo ? 'sm-result-ativo' : ''} ${semSaldo ? 'sm-result-sem-saldo' : ''} ${selecionado ? 'sm-result-escolhido' : ''}"
+          onclick="selecionarMaterialEstoque(${m.id})">
+          <span class="sm-result-main">
+            <span class="sm-result-title">${escaparAtributo(m.desc)}</span>
+            <span class="sm-result-meta"><span class="sm-result-code">#${m.id}</span>${escaparAtributo(m.categoria || 'Sem categoria')} · ${escaparAtributo(m.un)}</span>
+          </span>
+          <span class="sm-result-side">
+            <span class="sm-result-saldo ${semSaldo ? 'sm-saldo-zerado' : ''}">${formatarNumero(m.qtdEstoque)} ${escaparAtributo(m.un)}</span>
+            <span class="sm-result-preco">${formatarMoeda(m.precoUnitario)}</span>
+            ${usadoAqui ? '<span class="sm-result-badge">Usado aqui</span>' : usos ? '<span class="sm-result-badge sm-result-badge-freq">Frequente</span>' : ''}
+          </span>
+        </button>`;
+      }).join('')}`;
+  }
+
+  function abrirResultadosMateriaisEstoque() {
+    if (estado.estoqueSuprimirAberturaBusca) {
+      estado.estoqueSuprimirAberturaBusca = false;
+      estado.estoqueResultadosAbertos = false;
+      renderizarResultadosMateriais();
+      return;
+    }
+    estado.estoqueResultadosAbertos = true;
+    renderizarResultadosMateriais();
+  }
+
+  function fecharResultadosMateriaisEstoque() {
+    estado.estoqueResultadosAbertos = false;
+    const container = document.getElementById('stock-move-results');
+    if (container) container.classList.remove('aberto');
+    const campo = document.getElementById('stock-move-search');
+    if (campo) campo.setAttribute('aria-expanded', 'false');
+  }
+
+  function limparBuscaMaterialEstoque() {
+    const campo = document.getElementById('stock-move-search');
+    if (campo) campo.value = '';
+    limparSelecaoMaterialEstoque(true);
+    estado.estoqueResultadosAbertos = true;
+    preencherMateriaisDoModal();
+    if (campo) campo.focus();
+  }
+
+  function destacarResultadoMateriais() {
+    const container = document.getElementById('stock-move-results');
+    if (!container) return;
+    container.querySelectorAll('.sm-result').forEach(el => {
+      const ativo = Number(el.id.replace('stock-move-opt-', '')) === Number((estado.estoqueResultados || [])[estado.estoqueResultadoIndex]?.id);
+      el.classList.toggle('sm-result-ativo', ativo);
+      el.setAttribute('aria-selected', String(ativo));
+      if (ativo && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
+    });
+  }
+
+  function teclaBuscaMaterialEstoque(evento) {
+    const total = (estado.estoqueResultados || []).length;
+    if (evento.key === 'ArrowDown') {
+      evento.preventDefault();
+      if (!estado.estoqueResultadosAbertos) { abrirResultadosMateriaisEstoque(); return; }
+      estado.estoqueResultadoIndex = total ? (estado.estoqueResultadoIndex + 1) % total : 0;
+      destacarResultadoMateriais();
+      return;
+    }
+    if (evento.key === 'ArrowUp') {
+      evento.preventDefault();
+      estado.estoqueResultadoIndex = total ? (estado.estoqueResultadoIndex - 1 + total) % total : 0;
+      destacarResultadoMateriais();
+      return;
+    }
+    if (evento.key === 'Enter') {
+      evento.preventDefault();
+      const material = (estado.estoqueResultados || [])[estado.estoqueResultadoIndex];
+      if (material) selecionarMaterialEstoque(material.id);
+      return;
+    }
+    if (evento.key === 'Escape') {
+      evento.preventDefault();
+      evento.stopPropagation();
+      if (estado.estoqueResultadosAbertos) fecharResultadosMateriaisEstoque();
+    }
+  }
+
+  function selecionarMaterialEstoque(id) {
+    const material = obterMaterial(id);
+    if (!material) return;
+    estado.estoqueMaterialId = material.id;
+    const seletor = document.getElementById('stock-move-material');
+    if (seletor) seletor.value = String(material.id);
+    const campo = document.getElementById('stock-move-search');
+    if (campo) campo.value = material.desc;
+    const alvo = document.getElementById('stock-move-selected');
+    if (alvo) {
+      alvo.innerHTML = `<div class="sm-selected-main">
+          <span class="sm-selected-code">#${material.id}</span>
+          <strong>${escaparAtributo(material.desc)}</strong>
+          <span class="sm-selected-meta">${escaparAtributo(material.categoria || 'Sem categoria')} · ${escaparAtributo(material.un)}</span>
+        </div>
+        <div class="sm-selected-side">
+          <span class="sm-selected-label">Saldo disponível</span>
+          <strong class="${Number(material.qtdEstoque) <= 0 ? 'sm-saldo-zerado' : ''}">${formatarNumero(material.qtdEstoque)} ${escaparAtributo(material.un)}</strong>
+          <span class="sm-selected-price">${formatarMoeda(material.precoUnitario)} / ${escaparAtributo(material.un)}</span>
+        </div>`;
+    }
+    fecharResultadosMateriaisEstoque();
+    atualizarPreviewDoModal();
+    const qtd = document.getElementById('stock-move-qty');
+    if (qtd) setTimeout(() => { qtd.focus(); qtd.select(); }, 40);
+  }
+
+  function limparSelecaoMaterialEstoque(manterBusca) {
+    estado.estoqueMaterialId = '';
+    const seletor = document.getElementById('stock-move-material');
+    if (seletor) seletor.value = '';
+    const alvo = document.getElementById('stock-move-selected');
+    if (alvo) alvo.innerHTML = '';
+    const campo = document.getElementById('stock-move-search');
+    if (campo && !manterBusca) campo.value = '';
+    const qtd = document.getElementById('stock-move-qty');
+    if (qtd) qtd.value = '';
+    atualizarPreviewDoModal();
+  }
+
+  function definirTipoMovimentacaoEstoque(tipo, silencioso) {
+    const permitidos = ['SAIDA', 'ENTRADA', 'AJUSTE'];
+    const escolhido = permitidos.includes(tipo) ? tipo : 'SAIDA';
+    const oculto = document.getElementById('stock-move-type');
+    if (oculto) oculto.value = escolhido;
+    document.querySelectorAll('#modal-stock-move .sm-op').forEach(botao => {
+      const ativo = botao.getAttribute('data-tipo') === escolhido;
+      botao.classList.toggle('sm-op-ativa', ativo);
+      botao.setAttribute('aria-pressed', String(ativo));
+    });
+    if (!silencioso) atualizarPreviewDoModal();
+  }
+
+  function passoQuantidadeMovimentacaoEstoque(delta, evento) {
+    const campo = document.getElementById('stock-move-qty');
+    if (!campo) return;
+    const passo = evento && evento.shiftKey ? 10 : 1;
+    const atual = Number(campo.value) || 0;
+    const novo = Math.max(0, atual + (Number(delta) < 0 ? -passo : passo));
+    campo.value = String(Number(novo.toFixed(3)));
+    atualizarPreviewDoModal();
+    campo.focus();
+  }
+
+  function definirQuantidadeMovimentacaoEstoque(valor) {
+    const campo = document.getElementById('stock-move-qty');
+    if (!campo) return;
+    if (valor === 'saldo') {
+      const material = obterMaterial(estado.estoqueMaterialId);
+      if (!material) {
+        Visao.exibirAviso('Selecione um material para usar o saldo total.');
+        const busca = document.getElementById('stock-move-search');
+        if (busca) busca.focus();
+        return;
+      }
+      campo.value = String(Number(material.qtdEstoque) || 0);
+    } else {
+      campo.value = String(Number(valor) || 0);
+    }
+    atualizarPreviewDoModal();
+    campo.focus();
+    campo.select();
+  }
+
+  function teclaQuantidadeEstoque(evento) {
+    if (evento.key === 'Enter') {
+      evento.preventDefault();
+      adicionarItemMovimentacaoEstoque();
+    }
+  }
+
+  function aplicarObservacaoRapidaEstoque(texto) {
+    const campo = document.getElementById('stock-move-obs');
+    if (!campo) return;
+    campo.value = texto;
+    const detalhes = document.getElementById('stock-move-obs-details');
+    if (detalhes) detalhes.open = true;
+    campo.focus();
   }
 
   function renderizarLinhasDoModal() {
     const corpo = document.getElementById('stock-move-lines');
     if (!corpo) return;
     if (!estado.estoqueLinhas.length) {
-      corpo.innerHTML = '<tr><td colspan="5" class="p-4 text-center text-xs text-zinc-400 italic">Nenhum item adicionado. Selecione o material e informe a quantidade.</td></tr>';
+      corpo.innerHTML = '<div class="sm-empty"><i class="fa-solid fa-box-open"></i><span>Nenhum item adicionado. Busque o material, informe a quantidade e toque em Adicionar.</span></div>';
       return;
     }
     corpo.innerHTML = estado.estoqueLinhas.map((linha, indice) => {
@@ -161,28 +438,72 @@ Object.assign(Visao, (() => {
       const un = material ? material.un : '';
       const preco = material ? material.precoUnitario : 0;
       return `
-        <tr class="border-b border-zinc-100">
-          <td class="p-2 text-xs"><span class="font-mono text-[10px] text-zinc-500 mr-1">#${linha.materialId}</span>${escaparAtributo(linha.desc)}</td>
-          <td class="p-2 text-center text-xs font-mono">${formatarNumero(linha.qtd)} ${escaparAtributo(un)}</td>
-          <td class="p-2 text-right text-xs font-mono">${formatarMoeda(preco)}</td>
-          <td class="p-2 text-right text-xs font-mono font-bold">${formatarMoeda(preco * linha.qtd)}</td>
-          <td class="p-2 text-center"><button type="button" onclick="removerItemMovimentacaoEstoque(${indice})" class="text-zinc-400 hover:text-rose-600 p-1" title="Remover"><i class="fa-solid fa-xmark"></i></button></td>
-        </tr>`;
+        <div class="sm-line" data-indice="${indice}">
+          <div class="sm-line-main">
+            <span class="sm-line-code">#${linha.materialId}</span>
+            <strong class="sm-line-desc">${escaparAtributo(linha.desc)}</strong>
+            <span class="sm-line-unit">${formatarMoeda(preco)} / ${escaparAtributo(un)}</span>
+          </div>
+          <div class="sm-line-qty">
+            <button type="button" onclick="alterarQuantidadeItemMovimentacaoEstoque(${indice},-1)" aria-label="Diminuir ${escaparAtributo(linha.desc)}">−</button>
+            <input type="number" id="stock-line-qty-${indice}" min="0" step="any" value="${linha.qtd}"
+                   onchange="definirQuantidadeItemMovimentacaoEstoque(${indice},this.value)"
+                   onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}"
+                   aria-label="Quantidade de ${escaparAtributo(linha.desc)}">
+            <button type="button" onclick="alterarQuantidadeItemMovimentacaoEstoque(${indice},1)" aria-label="Aumentar ${escaparAtributo(linha.desc)}">+</button>
+          </div>
+          <div class="sm-line-sub" id="stock-line-sub-${indice}">${formatarMoeda(preco * linha.qtd)}<span>${formatarNumero(linha.qtd)} ${escaparAtributo(un)}</span></div>
+          <button type="button" class="sm-line-remove" onclick="removerItemMovimentacaoEstoque(${indice})" aria-label="Remover ${escaparAtributo(linha.desc)}"><i class="fa-solid fa-xmark"></i></button>
+        </div>`;
     }).join('');
   }
 
   function atualizarPreviewDoModal() {
-    const tipo = document.getElementById('stock-move-type');
+    const oculto = document.getElementById('stock-move-type');
+    const tipo = oculto && oculto.value ? oculto.value : 'SAIDA';
     const rotuloQtd = document.getElementById('stock-move-qty-label');
-    if (rotuloQtd) rotuloQtd.textContent = tipo && tipo.value === 'AJUSTE' ? 'Novo saldo exato' : 'Quantidade';
+    if (rotuloQtd) rotuloQtd.textContent = tipo === 'AJUSTE' ? 'Novo saldo exato' : 'Quantidade';
+
+    const material = obterMaterial(estado.estoqueMaterialId);
+    const campoQtd = document.getElementById('stock-move-qty');
+    const qtd = campoQtd ? Number(campoQtd.value) : 0;
+    const previa = document.getElementById('stock-move-preview');
+    const botaoSaldo = document.getElementById('stock-move-qty-total');
+    if (botaoSaldo) botaoSaldo.disabled = !material;
+
+    if (previa) {
+      if (!material) {
+        previa.className = 'sm-preview';
+        previa.innerHTML = 'Selecione um material para ver o saldo disponível e o saldo após a movimentação.';
+      } else {
+        const saldoAtual = Number(material.qtdEstoque) || 0;
+        const valida = Number.isFinite(qtd) && qtd >= 0;
+        const saldoFinal = tipo === 'SAIDA' ? saldoAtual - qtd : tipo === 'ENTRADA' ? saldoAtual + qtd : qtd;
+        const excede = tipo === 'SAIDA' && qtd > saldoAtual + 1e-9;
+        const subtotal = (Number(material.precoUnitario) || 0) * (valida ? qtd : 0);
+        previa.className = 'sm-preview' + (excede ? ' sm-preview-erro' : '') + (!valida ? ' sm-preview-erro' : '');
+        if (excede) {
+          previa.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> <strong>Saldo insuficiente:</strong> disponível ${formatarNumero(saldoAtual)} ${escaparAtributo(material.un)}. Reduza a quantidade para continuar.`;
+        } else if (!valida) {
+          previa.innerHTML = '<i class="fa-solid fa-circle-exclamation"></i> Informe uma quantidade válida (zero ou maior).';
+        } else {
+          previa.innerHTML = `<span><strong>Saldo após:</strong> ${formatarNumero(Math.max(0, saldoFinal))} ${escaparAtributo(material.un)}</span><span class="sm-preview-sep">·</span><span><strong>Subtotal:</strong> ${formatarMoeda(subtotal)}</span>`;
+        }
+      }
+    }
+
     const total = estado.estoqueLinhas.reduce((soma, linha) => {
-      const material = obterMaterial(linha.materialId);
-      return soma + (material ? material.precoUnitario * linha.qtd : 0);
+      const item = obterMaterial(linha.materialId);
+      return soma + (item ? item.precoUnitario * linha.qtd : 0);
     }, 0);
     const alvo = document.getElementById('stock-move-total');
     if (alvo) alvo.textContent = formatarMoeda(total);
     const contador = document.getElementById('stock-move-count');
     if (contador) contador.textContent = String(estado.estoqueLinhas.length);
+    const contadorFoot = document.getElementById('stock-move-count-foot');
+    if (contadorFoot) contadorFoot.textContent = String(estado.estoqueLinhas.length);
+    const confirmar = document.getElementById('stock-move-confirm');
+    if (confirmar) confirmar.disabled = estado.estoqueLinhas.length === 0;
   }
 
   function renderizarHistoricoDoModal() {
@@ -196,34 +517,87 @@ Object.assign(Visao, (() => {
     const resumo = resumirMovimentos(movimentos);
 
     if (!movimentos.length) {
-      container.innerHTML = '<p class="text-xs text-zinc-400 italic p-2">Nenhuma movimentação de estoque registrada neste contexto ainda.</p>';
+      container.innerHTML = `<details class="sm-history"><summary><span><i class="fa-solid fa-clock-rotate-left"></i> Histórico deste contexto <b>(0)</b></span><i class="fa-solid fa-chevron-down"></i></summary><div class="sm-history-list"><p class="sm-history-empty">Nenhuma movimentação de estoque registrada neste contexto ainda.</p></div></details>`;
       return;
     }
 
     container.innerHTML = `
-      <div class="flex flex-wrap items-center gap-2 pb-2">
-        <span class="text-[11px] font-bold uppercase text-zinc-500">Histórico deste contexto</span>
-        <span class="kb-chip bg-zinc-100 text-zinc-700 border-zinc-300">${resumo.lancamentos} lançamento(s)</span>
-        <span class="kb-chip bg-zinc-100 text-zinc-700 border-zinc-300">${formatarNumero(resumo.quantidade)} un.</span>
-        <span class="kb-chip bg-zinc-900 text-white border-zinc-900">${formatarMoeda(resumo.valor)}</span>
-      </div>
-      <div class="max-h-44 overflow-y-auto rounded-lg border border-zinc-200">
-        <table class="w-full text-left">
-          <thead class="bg-zinc-50 text-[10px] uppercase text-zinc-500 sticky top-0">
-            <tr><th class="p-2">Data</th><th class="p-2">Material</th><th class="p-2 text-center">Tipo</th><th class="p-2 text-right">Qtd.</th><th class="p-2 text-right">Valor</th></tr>
-          </thead>
-          <tbody>
-            ${movimentos.map(mov => `
-              <tr class="border-t border-zinc-100">
-                <td class="p-2 text-[11px] font-mono whitespace-nowrap">${formatarParaDDMMAAAA(String(mov.data).slice(0, 10))}</td>
-                <td class="p-2 text-[11px]">${escaparAtributo(mov.desc)}</td>
-                <td class="p-2 text-center">${chipTipo(mov.tipo)}</td>
-                <td class="p-2 text-right text-[11px] font-mono">${formatarNumero(Math.abs(variacaoDoMovimento(mov)))}</td>
-                <td class="p-2 text-right text-[11px] font-mono">${formatarMoeda(valorDoMovimento(mov, new Map([[mov.materialId, obterMaterial(mov.materialId)]])))}</td>
-              </tr>`).join('')}
-          </tbody>
-        </table>
-      </div>`;
+      <details class="sm-history">
+        <summary>
+          <span><i class="fa-solid fa-clock-rotate-left"></i> Histórico deste contexto <b>(${resumo.lancamentos})</b></span>
+          <i class="fa-solid fa-chevron-down"></i>
+        </summary>
+        <div class="sm-history-list">
+          ${movimentos.slice(0, 12).map(mov => `
+            <div class="sm-history-row">
+              <span class="sm-history-date">${formatarParaDDMMAAAA(String(mov.data).slice(0, 10))}</span>
+              <span class="sm-history-desc">${escaparAtributo(mov.desc)}</span>
+              <span class="sm-history-tipo">${chipTipo(mov.tipo)}</span>
+              <span class="sm-history-qtd">${formatarNumero(Math.abs(variacaoDoMovimento(mov)))}</span>
+              <span class="sm-history-valor">${formatarMoeda(valorDoMovimento(mov, new Map([[mov.materialId, obterMaterial(mov.materialId)]])))}</span>
+            </div>`).join('')}
+          ${movimentos.length > 12 ? `<p class="sm-history-more">+${movimentos.length - 12} lançamento(s) no histórico completo do relatório.</p>` : ''}
+        </div>
+      </details>`;
+  }
+
+  /* -------------------------------------------------------------------
+   * Teclado, foco preso e atalhos globais do modal
+   * ----------------------------------------------------------------- */
+  function elementoDigitavel(alvo) {
+    if (!alvo) return false;
+    const tag = (alvo.tagName || '').toLowerCase();
+    return tag === 'input' || tag === 'textarea' || tag === 'select' || alvo.isContentEditable;
+  }
+
+  function atalhosModalEstoque(evento) {
+    const modal = document.getElementById('modal-stock-move');
+    if (!modal || modal.classList.contains('hidden')) return;
+
+    if (evento.key === 'Escape') {
+      if (estado.estoqueResultadosAbertos) {
+        evento.preventDefault();
+        fecharResultadosMateriaisEstoque();
+        return;
+      }
+      evento.preventDefault();
+      solicitarFechamentoMovimentacaoEstoque();
+      return;
+    }
+
+    if ((evento.ctrlKey || evento.metaKey) && evento.key === 'Enter') {
+      evento.preventDefault();
+      confirmarMovimentacaoEstoque();
+      return;
+    }
+
+    if (evento.key === '/' && !elementoDigitavel(evento.target)) {
+      evento.preventDefault();
+      const busca = document.getElementById('stock-move-search');
+      if (busca) { busca.focus(); abrirResultadosMateriaisEstoque(); }
+      return;
+    }
+
+    if (evento.key === 'Tab') {
+      const focaveis = [...modal.querySelectorAll('button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])')]
+        .filter(el => el.offsetParent !== null || el === document.activeElement);
+      if (!focaveis.length) return;
+      const primeiro = focaveis[0];
+      const ultimo = focaveis[focaveis.length - 1];
+      if (evento.shiftKey && document.activeElement === primeiro) {
+        evento.preventDefault();
+        ultimo.focus();
+      } else if (!evento.shiftKey && document.activeElement === ultimo) {
+        evento.preventDefault();
+        primeiro.focus();
+      }
+    }
+  }
+
+  function instalarAtalhosModalEstoque() {
+    if (estado.estoqueAtalhosInstalados) return;
+    estado.estoqueAtalhosInstalados = true;
+    document.addEventListener('keydown', atalhosModalEstoque);
   }
 
   /* ===================================================================
@@ -433,75 +807,133 @@ Object.assign(Visao, (() => {
     modo: 'beforeend',
     id: 'modal-estoque-movimento',
     html: `
-    <div id="modal-stock-move" class="fixed inset-0 z-50 bg-zinc-900/40 backdrop-blur-sm flex items-center justify-center p-4 hidden no-print">
-      <div class="bg-white rounded-xl max-w-3xl w-full p-5 sm:p-6 shadow-xl border border-zinc-200 max-h-[92vh] flex flex-col">
-        <div class="flex items-start justify-between border-b border-zinc-200 pb-3 gap-3">
-          <div class="min-w-0">
-            <h3 id="stock-move-title" class="font-bold text-base text-zinc-900 flex items-center">Movimentar Estoque</h3>
-            <p id="stock-move-subtitle" class="text-xs text-zinc-500 mt-1 break-words">—</p>
-          </div>
-          <button type="button" onclick="fecharModalMovimentacaoEstoque()" class="text-zinc-400 hover:text-zinc-700 p-1"><i class="fa-solid fa-xmark text-lg"></i></button>
-        </div>
+    <div id="modal-stock-move" class="sm-overlay fixed inset-0 z-50 hidden no-print" role="presentation">
+      <div class="sm-sheet" role="dialog" aria-modal="true" aria-labelledby="stock-move-title" aria-describedby="stock-move-subtitle">
+        <div class="sm-grab" aria-hidden="true"><span></span></div>
 
-        <div class="overflow-y-auto flex-1 pr-1 space-y-4 pt-3">
-          <div class="p-3.5 rounded-xl border border-zinc-200 bg-zinc-50/70 space-y-3">
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div>
-                <label class="block text-[11px] font-bold text-zinc-600 uppercase mb-1">Operação</label>
-                <select id="stock-move-type" onchange="atualizarPreviewEstoque()" class="w-full text-sm border border-zinc-300 rounded-lg px-2.5 py-2 bg-white">
-                  <option value="SAIDA">Saída (− consumo da atividade)</option>
-                  <option value="ENTRADA">Entrada (+ devolução/compra)</option>
-                  <option value="AJUSTE">Ajuste (= definir saldo)</option>
-                </select>
-              </div>
-              <div class="sm:col-span-2">
-                <label class="block text-[11px] font-bold text-zinc-600 uppercase mb-1">Buscar material</label>
-                <input type="search" id="stock-move-search" oninput="filtrarMateriaisMovimentacaoEstoque()" placeholder="Descrição, categoria ou código..." class="w-full text-sm border border-zinc-300 rounded-lg px-3 py-2 bg-white">
-              </div>
-            </div>
-            <div class="grid grid-cols-1 sm:grid-cols-[1fr_130px_auto] gap-2 items-end">
-              <div>
-                <label class="block text-[11px] font-bold text-zinc-600 uppercase mb-1">Material</label>
-                <select id="stock-move-material" class="w-full text-sm border border-zinc-300 rounded-lg px-2.5 py-2 bg-white"></select>
-              </div>
-              <div>
-                <label id="stock-move-qty-label" class="block text-[11px] font-bold text-zinc-600 uppercase mb-1">Quantidade</label>
-                <input type="number" id="stock-move-qty" step="any" min="0" placeholder="0" class="w-full text-sm font-mono border border-zinc-300 rounded-lg px-2.5 py-2 bg-white">
-              </div>
-              <button type="button" onclick="adicionarItemMovimentacaoEstoque()" class="bg-zinc-800 hover:bg-zinc-700 text-white text-xs font-bold px-3.5 py-2.5 rounded-lg transition-all flex items-center justify-center">
-                <i class="fa-solid fa-plus mr-1.5"></i> Adicionar
+        <!-- Cabeçalho fixo com o contexto do cartão -->
+        <header class="sm-head">
+          <div class="sm-head-text">
+            <span class="sm-eyebrow">Movimentar estoque</span>
+            <h3 id="stock-move-title" class="sm-title">Movimentar estoque</h3>
+            <p id="stock-move-subtitle" class="sm-subtitle">—</p>
+          </div>
+          <button type="button" onclick="solicitarFechamentoMovimentacaoEstoque()" class="sm-close" aria-label="Fechar movimentação de estoque">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </header>
+
+        <div class="sm-body">
+          <!-- Operação: segmented control de 1 toque (o hidden mantém o contrato do controlador) -->
+          <div class="sm-block">
+            <div class="sm-label-row"><span class="sm-label">Operação</span><span class="sm-hint">Escolha o efeito no saldo</span></div>
+            <div class="sm-ops" role="group" aria-label="Tipo de movimentação">
+              <button type="button" class="sm-op sm-op-saida sm-op-ativa" data-tipo="SAIDA" onclick="definirTipoMovimentacaoEstoque('SAIDA')" aria-pressed="true">
+                <i class="fa-solid fa-arrow-up-from-bracket"></i><span>Saída</span>
+              </button>
+              <button type="button" class="sm-op sm-op-entrada" data-tipo="ENTRADA" onclick="definirTipoMovimentacaoEstoque('ENTRADA')" aria-pressed="false">
+                <i class="fa-solid fa-arrow-down-to-bracket"></i><span>Entrada</span>
+              </button>
+              <button type="button" class="sm-op sm-op-ajuste" data-tipo="AJUSTE" onclick="definirTipoMovimentacaoEstoque('AJUSTE')" aria-pressed="false">
+                <i class="fa-solid fa-sliders"></i><span>Ajuste</span>
               </button>
             </div>
-            <div class="rounded-lg border border-zinc-200 overflow-hidden bg-white">
-              <table class="w-full text-left">
-                <thead class="bg-zinc-100/70 text-[10px] uppercase text-zinc-500"><tr><th class="p-2">Material</th><th class="p-2 text-center">Qtd.</th><th class="p-2 text-right">Unit.</th><th class="p-2 text-right">Total</th><th class="p-2"></th></tr></thead>
-                <tbody id="stock-move-lines"></tbody>
-              </table>
-            </div>
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <span class="text-xs text-zinc-500"><strong id="stock-move-count">0</strong> item(ns) na lista</span>
-              <span class="text-sm font-bold text-zinc-900">Total: <span id="stock-move-total" class="font-mono">R$ 0,00</span></span>
-            </div>
-            <div>
-              <label class="block text-[11px] font-bold text-zinc-600 uppercase mb-1">Observação do lançamento</label>
-              <input type="text" id="stock-move-obs" maxlength="160" placeholder="Ex: materiais aplicados na atividade, NF, devolução..." class="w-full text-sm border border-zinc-300 rounded-lg px-3 py-2 bg-white">
-            </div>
+            <input type="hidden" id="stock-move-type" value="SAIDA">
           </div>
 
-          <div id="stock-move-history" class="space-y-2"></div>
+          <!-- Combobox de material com busca em tempo real -->
+          <div class="sm-block">
+            <div class="sm-label-row">
+              <label class="sm-label" for="stock-move-search">Material</label>
+              <span class="sm-hint"><kbd>/</kbd> buscar · <kbd>↑</kbd><kbd>↓</kbd> navegar · <kbd>Enter</kbd> escolher</span>
+            </div>
+            <div class="sm-combobox">
+              <div class="sm-search">
+                <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                <input type="search" id="stock-move-search" role="combobox" aria-autocomplete="list"
+                       aria-controls="stock-move-results" aria-expanded="false" autocomplete="off"
+                       placeholder="Buscar por descrição, categoria ou código..."
+                       oninput="filtrarMateriaisMovimentacaoEstoque()"
+                       onfocus="abrirResultadosMateriaisEstoque()"
+                       onkeydown="teclaBuscaMaterialEstoque(event)">
+                <button type="button" id="stock-move-search-clear" class="sm-search-clear" onclick="limparBuscaMaterialEstoque()" aria-label="Limpar busca de material">
+                  <i class="fa-solid fa-xmark"></i>
+                </button>
+              </div>
+              <div id="stock-move-results" class="sm-results" role="listbox" aria-label="Materiais encontrados"></div>
+            </div>
+            <div id="stock-move-selected" class="sm-selected" aria-live="polite"></div>
+            <select id="stock-move-material" class="sm-native-select" aria-hidden="true" tabindex="-1"></select>
+          </div>
+
+          <!-- Quantidade com steppers, chips e prévia de saldo -->
+          <div class="sm-block sm-qty-block">
+            <div class="sm-label-row">
+              <label class="sm-label" for="stock-move-qty" id="stock-move-qty-label">Quantidade</label>
+              <span class="sm-hint">Enter adiciona à lista</span>
+            </div>
+            <div class="sm-stepper">
+              <button type="button" class="sm-step" onclick="passoQuantidadeMovimentacaoEstoque(-1,event)" aria-label="Diminuir quantidade">−</button>
+              <input type="number" id="stock-move-qty" step="any" min="0" inputmode="decimal" placeholder="0"
+                     oninput="atualizarPreviewEstoque()" onkeydown="teclaQuantidadeEstoque(event)">
+              <button type="button" class="sm-step" onclick="passoQuantidadeMovimentacaoEstoque(1,event)" aria-label="Aumentar quantidade">+</button>
+            </div>
+            <div class="sm-chips" role="group" aria-label="Quantidades rápidas">
+              <button type="button" onclick="definirQuantidadeMovimentacaoEstoque(1)">1</button>
+              <button type="button" onclick="definirQuantidadeMovimentacaoEstoque(5)">5</button>
+              <button type="button" onclick="definirQuantidadeMovimentacaoEstoque(10)">10</button>
+              <button type="button" id="stock-move-qty-total" onclick="definirQuantidadeMovimentacaoEstoque('saldo')">Saldo total</button>
+            </div>
+            <p id="stock-move-preview" class="sm-preview" aria-live="polite">Selecione um material e informe a quantidade.</p>
+          </div>
+
+          <button type="button" class="sm-add" onclick="adicionarItemMovimentacaoEstoque()">
+            <i class="fa-solid fa-plus"></i><span>Adicionar à lista</span><kbd>Enter</kbd>
+          </button>
+
+          <!-- Itens lançados: linhas compactas, quantidade editável -->
+          <div class="sm-block sm-lines-block">
+            <div class="sm-label-row">
+              <span class="sm-label">Itens desta movimentação</span>
+              <span class="sm-hint"><span id="stock-move-count">0</span> item(ns)</span>
+            </div>
+            <div id="stock-move-lines" class="sm-lines"></div>
+          </div>
+
+          <!-- Observação recolhida + atalhos de texto -->
+          <details class="sm-obs" id="stock-move-obs-details">
+            <summary><span><i class="fa-regular fa-comment-dots"></i> Observação <small>(opcional)</small></span><i class="fa-solid fa-chevron-down"></i></summary>
+            <div class="sm-obs-body">
+              <input type="text" id="stock-move-obs" maxlength="160" placeholder="Ex.: materiais aplicados na atividade, NF, devolução...">
+              <div class="sm-chips sm-chips-obs">
+                <button type="button" onclick="aplicarObservacaoRapidaEstoque('NF')">NF</button>
+                <button type="button" onclick="aplicarObservacaoRapidaEstoque('Devolução')">Devolução</button>
+                <button type="button" onclick="aplicarObservacaoRapidaEstoque('Perda')">Perda</button>
+                <button type="button" onclick="aplicarObservacaoRapidaEstoque('Consumo da atividade')">Consumo da atividade</button>
+              </div>
+            </div>
+          </details>
+
+          <!-- Histórico recolhido, em lista simples -->
+          <div id="stock-move-history"></div>
         </div>
 
-        <div class="flex flex-wrap justify-between items-center gap-3 pt-3 mt-1 border-t border-zinc-200">
-          <p class="text-[11px] text-zinc-500"><i class="fa-solid fa-circle-info text-amber-500 mr-1"></i> A saída baixa o saldo e fica vinculada a esta atividade/instalação.</p>
-          <div class="flex items-center gap-2">
-            <button type="button" onclick="fecharModalMovimentacaoEstoque()" class="bg-zinc-100 hover:bg-zinc-200 text-zinc-700 text-sm font-semibold px-4 py-2 rounded-lg">Cancelar</button>
-            <button type="button" onclick="confirmarMovimentacaoEstoque()" class="bg-zinc-900 hover:bg-zinc-700 text-white text-sm font-bold px-5 py-2 rounded-lg shadow-sm flex items-center">
-              <i class="fa-solid fa-check mr-1.5"></i> Confirmar movimentação
+        <!-- Rodapé fixo: total sempre visível -->
+        <footer class="sm-foot">
+          <div class="sm-foot-total" aria-live="polite">
+            <span class="sm-foot-label"><strong id="stock-move-count-foot">0</strong> item(ns)</span>
+            <strong id="stock-move-total" class="sm-foot-value">R$ 0,00</strong>
+          </div>
+          <div class="sm-foot-actions">
+            <button type="button" onclick="solicitarFechamentoMovimentacaoEstoque()" class="sm-btn sm-btn-ghost">Cancelar</button>
+            <button type="button" id="stock-move-confirm" onclick="confirmarMovimentacaoEstoque()" class="sm-btn sm-btn-primary">
+              <i class="fa-solid fa-check"></i><span>Confirmar movimentação</span><kbd>Ctrl+Enter</kbd>
             </button>
           </div>
-        </div>
+        </footer>
       </div>
-    </div>`
+    </div>
+`
   });
 
   Visao.templates.push({
@@ -585,8 +1017,20 @@ Object.assign(Visao, (() => {
 
   return {
     abrirModalMovimentacaoEstoque,
+    abrirResultadosMateriaisEstoque,
+    aplicarObservacaoRapidaEstoque,
     atualizarPreviewDoModal,
+    definirQuantidadeMovimentacaoEstoque,
+    definirTipoMovimentacaoEstoque,
     fecharModalMovimentacaoEstoque,
+    fecharResultadosMateriaisEstoque,
+    limparBuscaMaterialEstoque,
+    limparSelecaoMaterialEstoque,
+    passoQuantidadeMovimentacaoEstoque,
+    selecionarMaterialEstoque,
+    solicitarFechamentoMovimentacaoEstoque,
+    teclaBuscaMaterialEstoque,
+    teclaQuantidadeEstoque,
     filtrarMateriaisMovimentacaoEstoque: preencherMateriaisDoModal,
     lerFiltrosRelatorioEstoque,
     limparFiltrosRelatorioEstoque: () => {

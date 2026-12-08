@@ -118,6 +118,53 @@ Capturas novas: `lista-mobile-recolhida.png`, `filtros-mobile-aberto.png`, `kanb
 
 ---
 
+## 1.8 Modal “Movimentar estoque” — padrão de app de estoque (v3)
+
+### Antes → depois
+
+| Antes | Depois |
+|---|---|
+| `<select>` de Operação | Segmented control de 1 toque: **Saída / Entrada / Ajuste**, com ícone e cor; o `input hidden #stock-move-type` continua com `SAIDA/ENTRADA/AJUSTE` para o controlador |
+| `<select>` com todo o catálogo | Combobox `#stock-move-search` com busca em tempo real, resultados com código, categoria, unidade, saldo e preço; primeiro resultado destacado; navegação ↑/↓/Enter/Esc |
+| Ordem alfabética fixa | Materiais já usados **neste contexto/atividade** primeiro, depois os mais usados no histórico e, por fim, o catálogo filtrado; selos “Usado aqui”/“Frequente” e saldo zero em vermelho |
+| Quantidade digitada + botão Adicionar | Campo grande com steppers −/+, chips 1/5/10/Saldo total, Enter para adicionar e prévia “Saldo após / Subtotal” em tempo real |
+| Sem aviso de saldo | Aviso inline de saldo insuficiente; a inclusão e a confirmação são bloqueadas quando a saída excede o saldo |
+| `<table>` de itens | Cards/linhas compactas com quantidade editável por stepper ou campo, subtotal e remover; total e contagem no rodapé |
+| Observação sempre aberta no meio | `<details>` recolhido “Observação (opcional)” com chips NF, Devolução, Perda e Consumo da atividade |
+| Histórico em tabela no formulário | Accordion fechado “Histórico deste contexto (n)” com lista simples (data, material, tipo, qtd, valor), últimos 12 |
+| Rodapé rolava junto | Rodapé fixo com total e **Confirmar movimentação** sempre visível |
+| Diálogo central também no celular | Desktop central `max-w-2xl`; mobile **bottom sheet** com alça visual, cantos superiores arredondados, 92dvh, corpo rolável e respiro para teclado |
+| Sem atalhos | `/` busca, Enter adiciona, Ctrl/Cmd+Enter confirma, Esc fecha (com confirmação se houver itens), Tab preso no modal |
+
+### Atalhos e acessibilidade
+
+- `/` foca o combobox de material (fora de campos de texto).
+- `↑` / `↓` navegam nos resultados; `Enter` escolhe e leva o foco à quantidade.
+- `Enter` na quantidade adiciona à lista; `Shift` + stepper soma/subtrai 10.
+- `Ctrl+Enter` / `Cmd+Enter` confirma a movimentação.
+- `Esc` fecha os resultados abertos; de novo, pede confirmação se houver itens.
+- `aria-live` no total, na prévia de saldo e nos avisos; labels associados; alvos ≥ 44 px; foco preso no modal.
+
+### Paridade preservada
+
+- Mesmos ids de contrato: `stock-move-type`, `stock-move-search`, `stock-move-material` (agora oculto, mantido para o controlador), `stock-move-qty`, `stock-move-obs`, `stock-move-lines`, `stock-move-total`, `stock-move-history`.
+- Mesmos handlers/controlador para adicionar, remover, confirmar, filtrar e abrir o modal pelo cartão/detalhe.
+- `confirmarMovimentacaoEstoque` continua lendo o tipo de `#stock-move-type` e usando `movimentarParaContexto` — nenhuma mudança em `src/`, `js/modelo/` ou `migrations/`.
+- Vínculo cliente/atividade, múltiplos itens, observação, saldo, histórico e atualização do módulo de estoque preservados.
+- O fechamento pelo X/Cancelar agora passa por `solicitarFechamentoMovimentacaoEstoque()`, que confirma quando há itens e chama o antigo `fecharModalMovimentacaoEstoque()`.
+
+### Validação Playwright (390×844 e 1440×900)
+
+- Bottom sheet com 776 px de altura em viewport de 844 px, rodapé sempre dentro da tela.
+- Busca “caixa” retorna 2 resultados, lista aberta e primeiro destacado.
+- 2 itens adicionados via teclado; total R$ 13,47; quantidade editada de 1 → 2.
+- Prévia “Saldo após: 2 UN · Subtotal: R$ 4,97” e aviso de saldo insuficiente ao exceder 3 UN.
+- `Ctrl+Enter` confirmou; contexto passou de 0 → 2 lançamentos e o accordion de histórico abriu com “(2)”.
+- `/` focou `#stock-move-search`; sem overflow horizontal; 0 erros de console.
+- Capturas: `estoque-mobile-sheet.png`, `estoque-mobile-itens.png`, `estoque-desktop.png`.
+
+---
+
 ## 2. Mapa de paridade funcional
 
 > Regra aplicada: nenhum `id`, `onclick` ou handler foi removido. O markup mudou de lugar, mas os contratos com o JS foram preservados.
@@ -216,6 +263,8 @@ Capturas em `files/`: `quadro-mobile.png`, `quadro-desktop.png`, `lista-mobile.p
 | `public/css/ui-limpa.css` | **novo** — camada visual de simplificação progressiva |
 | `public/js/visao/componentes.js` | face enxuta dos cartões + menu “…” e helpers |
 | `public/js/visao/painel.js` | cabeçalho de grupo condensado; filtros do Kanban com seletor de tipo no mobile |
+| `public/js/visao/estoque.js` | modal de movimentação redesenhado (combobox, steppers, lista editável, histórico em accordion, atalhos) |
+| `public/js/controlador/estoque.js` | validação de saldo, edição de quantidade na lista e novas ações do modal (sem alterar o backend) |
 | `public/js/visao/telas.js` | sincronização da barra inferior, painel de filtros/contador com estado de sessão, seletor de status mobile, resumo da distribuição |
 | `public/js/visao/gerenciamento.js` | template do detalhe em accordion, título/selo no cabeçalho, estado visual dos botões de status |
 

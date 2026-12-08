@@ -62,6 +62,20 @@ Object.assign(Controlador, (() => {
       return;
     }
 
+    /* Saída não pode ultrapassar o saldo disponível (somando o que já está na lista). */
+    if (tipo === 'SAIDA') {
+      const jaLancado = estado.estoqueLinhas
+        .filter(l => l.materialId === materialId)
+        .reduce((soma, l) => soma + (Number(l.qtd) || 0), 0);
+      const disponivel = Number(material.qtdEstoque) || 0;
+      if (jaLancado + qtd > disponivel + 1e-9) {
+        Visao.exibirAviso(`Saldo insuficiente: disponível ${formatarNumero(disponivel)} ${material.un} para ${material.desc}.`);
+        campoQtd.focus();
+        campoQtd.select();
+        return;
+      }
+    }
+
     const existente = estado.estoqueLinhas.find(l => l.materialId === materialId);
     if (existente) {
       existente.qtd = tipo === 'AJUSTE' ? qtd : existente.qtd + qtd;
@@ -71,9 +85,65 @@ Object.assign(Controlador, (() => {
     }
 
     campoQtd.value = '';
+    Visao.limparSelecaoMaterialEstoque();
     renderizarLinhasDoModal();
     atualizarPreviewDoModal();
-    campoQtd.focus();
+    const busca = document.getElementById('stock-move-search');
+    if (busca) {
+      Visao.fecharResultadosMateriaisEstoque();
+      estado.estoqueSuprimirAberturaBusca = true;
+      busca.focus();
+      setTimeout(() => { estado.estoqueSuprimirAberturaBusca = false; }, 120);
+    }
+  }
+
+  /* Edição de quantidade diretamente na lista (stepper ou campo). */
+  function alterarQuantidadeItemMovimentacaoEstoque(indice, delta) {
+    const posicao = parseInt(indice, 10);
+    const linha = estado.estoqueLinhas[posicao];
+    if (!linha) return;
+    const tipo = document.getElementById('stock-move-type')?.value || 'SAIDA';
+    const minimo = tipo === 'AJUSTE' ? 0 : 1;
+    const material = obterMaterial(linha.materialId);
+    let nova = Math.max(minimo, (Number(linha.qtd) || 0) + (Number(delta) < 0 ? -1 : 1));
+    if (tipo === 'SAIDA' && material) {
+      const outras = estado.estoqueLinhas.reduce((soma, l, i) => (i !== posicao && l.materialId === linha.materialId ? soma + (Number(l.qtd) || 0) : soma), 0);
+      const limite = (Number(material.qtdEstoque) || 0) - outras;
+      if (nova > limite + 1e-9) {
+        Visao.exibirAviso(`Saldo insuficiente: limite de ${formatarNumero(Math.max(0, limite))} ${material.un} para este item.`);
+        nova = Math.max(minimo, limite);
+      }
+    }
+    linha.qtd = Number(nova.toFixed(3));
+    renderizarLinhasDoModal();
+    atualizarPreviewDoModal();
+  }
+
+  function definirQuantidadeItemMovimentacaoEstoque(indice, valor) {
+    const posicao = parseInt(indice, 10);
+    const linha = estado.estoqueLinhas[posicao];
+    if (!linha) return;
+    const tipo = document.getElementById('stock-move-type')?.value || 'SAIDA';
+    const minimo = tipo === 'AJUSTE' ? 0 : 1;
+    let nova = Number(valor);
+    if (!Number.isFinite(nova) || nova < minimo) {
+      Visao.exibirAviso(tipo === 'AJUSTE' ? 'Informe o novo saldo (zero ou maior).' : 'A quantidade deve ser maior que zero.');
+      renderizarLinhasDoModal();
+      atualizarPreviewDoModal();
+      return;
+    }
+    const material = obterMaterial(linha.materialId);
+    if (tipo === 'SAIDA' && material) {
+      const outras = estado.estoqueLinhas.reduce((soma, l, i) => (i !== posicao && l.materialId === linha.materialId ? soma + (Number(l.qtd) || 0) : soma), 0);
+      const limite = (Number(material.qtdEstoque) || 0) - outras;
+      if (nova > limite + 1e-9) {
+        Visao.exibirAviso(`Saldo insuficiente: limite de ${formatarNumero(Math.max(0, limite))} ${material.un} para este item.`);
+        nova = Math.max(minimo, limite);
+      }
+    }
+    linha.qtd = Number(nova.toFixed(3));
+    renderizarLinhasDoModal();
+    atualizarPreviewDoModal();
   }
 
   function removerItemMovimentacaoEstoque(indice) {
@@ -116,6 +186,18 @@ Object.assign(Controlador, (() => {
     const tipo = document.getElementById('stock-move-type')?.value || 'SAIDA';
     const obs = (document.getElementById('stock-move-obs')?.value || '').trim();
     const itens = consolidarLinhas(tipo);
+
+    if (tipo === 'SAIDA') {
+      const invalido = itens.find(item => {
+        const material = obterMaterial(item.materialId);
+        return material && Number(item.qtd) > (Number(material.qtdEstoque) || 0) + 1e-9;
+      });
+      if (invalido) {
+        const material = obterMaterial(invalido.materialId);
+        Visao.exibirAviso(`Saldo insuficiente para ${material.desc}: disponível ${formatarNumero(material.qtdEstoque)} ${material.un}.`);
+        return;
+      }
+    }
 
     const resultado = EstoqueIntegracao.movimentarParaContexto(itens, tipo, obs, contexto.cliente, contexto.tarefa);
     if (!resultado.ok) {
@@ -393,5 +475,7 @@ Object.assign(Controlador, (() => {
     filtrarMateriaisMovimentacaoEstoque,
     imprimirRelatorioEstoque,
     removerItemMovimentacaoEstoque,
+    alterarQuantidadeItemMovimentacaoEstoque,
+    definirQuantidadeItemMovimentacaoEstoque,
   };
 })());
