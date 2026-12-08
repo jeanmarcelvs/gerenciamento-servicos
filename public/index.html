@@ -31,6 +31,9 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <!-- CSS global único -->
   <link rel="stylesheet" href="css/estilos.css">
+  <!-- Camada visual 2026: simplificação progressiva (mobile-first). Carregada
+       por último para sobrepor apenas apresentação; nenhuma regra de dados. -->
+  <link rel="stylesheet" href="css/ui-limpa.css">
 </head>
 
 <body class="min-h-screen flex flex-col selection:bg-zinc-300/60 selection:text-zinc-900">
@@ -51,7 +54,10 @@
           <i class="fa-solid fa-bolt text-sm"></i>
         </div>
         <div class="min-w-0">
-          <h1 class="font-semibold text-sm tracking-tight text-zinc-900">Quadro de Controle de Obras &amp; Serviços</h1>
+          <h1 class="font-semibold text-sm tracking-tight text-zinc-900">
+            <span class="app-title-longo">Quadro de Controle de Obras &amp; Serviços</span>
+            <span class="app-title-curto">Obras &amp; Instalações</span>
+          </h1>
           <p class="text-xs text-zinc-500">Jean Marcel — Engenheiro Eletricista</p>
         </div>
       </div>
@@ -174,7 +180,7 @@
     <div id="tab-content-overview" class="space-y-6">
       
       <!-- Cartões de Métricas Públicas e Indicadores de Volume -->
-      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
+      <div class="kpi-grid">
         <div onclick="alternarAbaEFiltrar('all')" class="kpi">
           <span class="kpi-label"><i class="kpi-dot bg-zinc-400"></i>Total Cadastrado</span>
           <span id="stat-total" class="kpi-value text-zinc-900">0</span>
@@ -227,12 +233,13 @@
         <div id="kanban-board" class="space-y-5"></div>
       </div>
 
-      <!-- Barra de Saúde Visual das Obras -->
-      <div class="bg-white p-5 rounded-xl border border-zinc-200 shadow-2xs space-y-4">
-        <h3 class="text-sm font-bold text-zinc-800 uppercase tracking-wider flex items-center">
-          <i class="fa-solid fa-chart-bar text-zinc-400 mr-2"></i> Distribuição Operacional
-        </h3>
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-5 text-sm">
+      <!-- Barra de Saúde Visual das Obras — recolhida por padrão (duplica os KPIs) -->
+      <details class="distribuicao-detalhe">
+        <summary>
+          <span><i class="fa-solid fa-chart-bar"></i> Distribuição operacional</span>
+          <span class="distribuicao-resumo" id="distribuicao-resumo">—</span>
+        </summary>
+        <div class="distribuicao-corpo grid grid-cols-1 md:grid-cols-2 gap-5 text-sm">
           <div class="space-y-3">
             <div>
               <div class="flex justify-between mb-1 font-semibold"><span class="text-zinc-700">Concluídas</span><span id="bar-val-concluida">0</span></div>
@@ -254,7 +261,7 @@
             </div>
           </div>
         </div>
-      </div>
+      </details>
 
     </div>
 
@@ -271,6 +278,15 @@
                    placeholder="Buscar cliente, local, tarefa ou observação...">
           </div>
 
+          <!-- Mobile: filtros atrás de um botão com contador. Desktop: sempre visíveis. -->
+          <button type="button" id="btn-toggle-filtros" class="btn-toggle-filtros"
+                  onclick="alternarPainelFiltros()" aria-expanded="false" aria-controls="filtros-painel">
+            <i class="fa-solid fa-sliders"></i>
+            <span>Filtros</span>
+            <span id="filtros-ativos-badge" class="filtros-ativos-badge" hidden>0</span>
+          </button>
+
+          <div id="filtros-painel" class="filtros-painel">
           <div class="grupo-filtros">
             <label class="campo-filtro" title="Filtrar pelo tipo de tarefa">
               <span class="campo-filtro-rotulo"><i class="fa-solid fa-list-check"></i> Tipo de tarefa</span>
@@ -286,16 +302,34 @@
               <span>Apenas pendentes</span>
             </button>
           </div>
-        </div>
 
-        <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-zinc-100">
-          <span class="text-xs font-bold text-zinc-500 uppercase mr-1">Status:</span>
+          <!-- Mobile: um único seletor de status (1 toque). Os chips abaixo
+               continuam existindo e visíveis no desktop. -->
+          <label class="campo-filtro filtros-status-select-mobile" for="filter-status-mobile">
+            <span class="campo-filtro-rotulo"><i class="fa-solid fa-circle-half-stroke"></i> Status</span>
+            <select id="filter-status-mobile" onchange="definirFiltroStatus(this.value)" aria-label="Filtrar por status">
+              <option value="all">Todas</option>
+              <option value="ociosa">A Agendar</option>
+              <option value="agendada">Agendadas</option>
+              <option value="andamento">Em Andamento</option>
+              <option value="concluida">Concluídas</option>
+              <option value="cancelada">Canceladas</option>
+            </select>
+          </label>
+
+          <div class="filtros-status-linha">
+          <span class="filtros-status-rotulo">Status</span>
           <button onclick="definirFiltroStatus('all')" id="btn-filter-all" class="chip-status ativo" aria-pressed="true">Todas</button>
           <button onclick="definirFiltroStatus('ociosa')" id="btn-filter-ociosa" class="chip-status" aria-pressed="false">A Agendar</button>
           <button onclick="definirFiltroStatus('agendada')" id="btn-filter-agendada" class="chip-status" aria-pressed="false">Agendadas</button>
           <button onclick="definirFiltroStatus('andamento')" id="btn-filter-andamento" class="chip-status" aria-pressed="false">Em Andamento</button>
           <button onclick="definirFiltroStatus('concluida')" id="btn-filter-concluida" class="chip-status" aria-pressed="false">Concluídas</button>
           <button onclick="definirFiltroStatus('cancelada')" id="btn-filter-cancelada" class="chip-status" aria-pressed="false">Canceladas</button>
+          </div>
+          <button type="button" class="btn-toggle-filtros filtros-fechar" onclick="alternarPainelFiltros(false)">
+            <i class="fa-solid fa-check"></i><span>Ver resultados</span>
+          </button>
+          </div>
         </div>
       </div>
 
@@ -373,6 +407,34 @@
     <div id="tab-content-manage" class="space-y-5 hidden pb-24"></div>
 
   </main>
+
+  <!-- Navegação inferior (somente celular): Quadro, Lista, Gantt, Agenda, Estoque.
+       "Movimentos" permanece dentro da aba Estoque no mobile. -->
+  <nav id="mobile-bottom-nav" class="mobile-bottom-nav no-print" aria-label="Navegação principal">
+    <button type="button" data-aba="overview" class="mbn-item mbn-ativo" onclick="alternarAba('overview')" aria-label="Quadro">
+      <i class="fa-solid fa-grip"></i><span>Quadro</span>
+    </button>
+    <button type="button" data-aba="table" class="mbn-item" onclick="alternarAba('table')" aria-label="Lista">
+      <i class="fa-solid fa-list-check"></i><span>Lista</span>
+    </button>
+    <button type="button" data-aba="gantt" class="mbn-item" onclick="alternarAba('gantt')" aria-label="Gantt">
+      <i class="fa-solid fa-chart-gantt"></i><span>Gantt</span>
+    </button>
+    <button type="button" data-aba="schedule" class="mbn-item" onclick="alternarAba('schedule')" aria-label="Agenda">
+      <i class="fa-solid fa-calendar-days"></i><span>Agenda</span>
+    </button>
+    <button type="button" data-aba="stock" class="mbn-item" onclick="alternarAba('stock')" aria-label="Estoque">
+      <i class="fa-solid fa-boxes-stacked"></i><span>Estoque</span>
+    </button>
+  </nav>
+
+  <!-- Ação primária no celular -->
+  <button type="button" id="fab-novo-registro" class="fab-novo no-print" onclick="abrirModalAdicionarCliente()" aria-label="Novo registro">
+    <i class="fa-solid fa-plus"></i><span>Novo</span>
+  </button>
+
+  <!-- Menu "…" compartilhado dos cartões do Kanban (posicionado via JS) -->
+  <div id="kb-menu-pop" class="kb-menu-pop" role="menu" aria-hidden="true"></div>
 
   <!-- Modais: o markup vive em js/visao/dialogos.js e é montado aqui na inicialização -->
   <div id="modals-root"></div>

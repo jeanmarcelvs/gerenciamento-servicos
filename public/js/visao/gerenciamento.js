@@ -410,6 +410,14 @@ function abrirTelaGerenciamento(clienteId, idTarefaDestaque = null) {
     const localResumo = [cliente.building, cliente.address, cliente.postalCode].filter(Boolean).join(' · ');
     subtitulo.textContent = `Código: [${cliente.code || 'N/A'}] | ${localResumo || 'Local não informado'}`;
   }
+  const titulo = document.getElementById('manage-client-title');
+  if (titulo) titulo.textContent = cliente.name || 'Gerenciamento do registro';
+
+  /* Padrão de divulgação progressiva: Resumo e Tarefas abertos, o resto
+     recolhido. A escolha do usuário não é persistida entre aberturas. */
+  document.querySelectorAll('#tab-content-manage .mgmt-sec').forEach(secao => {
+    secao.open = secao.getAttribute('data-default-open') === 'true';
+  });
 
   const entradaNome = document.getElementById('edit-client-name');
   if (entradaNome) entradaNome.value = cliente.name || '';
@@ -538,18 +546,24 @@ function atualizarStatusNaTela(cliente) {
     const botao = document.getElementById('inst-status-' + chave);
     if (botao) {
       botao.className =
-        chave === status
-          ? 'p-3 text-xs font-bold rounded-lg border text-center transition-all shadow-sm ' +
-            ({
-              ociosa: 'bg-amber-50 text-amber-800 border-amber-400 ring-1 ring-amber-400',
-              agendada: 'bg-slate-50 text-slate-800 border-slate-400 ring-1 ring-slate-400',
-              andamento: 'bg-blue-50 text-blue-800 border-blue-400 ring-1 ring-blue-400',
-              concluida: 'bg-emerald-50 text-emerald-800 border-emerald-400 ring-1 ring-emerald-400',
-              cancelada: 'bg-zinc-100 text-zinc-600 border-zinc-400 ring-1 ring-zinc-300'
-            }[chave] || 'bg-zinc-900 text-white')
-          : 'p-3 text-xs font-bold rounded-lg border text-center transition-all bg-white text-zinc-700 hover:bg-zinc-50 shadow-2xs';
+        'mgmt-status-btn ' +
+        (chave === status ? 'mgmt-status-btn-ativo mgmt-status-' + chave : '');
+      botao.setAttribute('aria-pressed', String(chave === status));
     }
   });
+
+  const selo = document.getElementById('manage-status-pill');
+  if (selo) {
+    const rotulos = {
+      ociosa: 'Requer agendamento',
+      agendada: 'Agendada',
+      andamento: 'Em andamento',
+      concluida: 'Concluída',
+      cancelada: 'Cancelada'
+    };
+    selo.className = 'mgmt-status-pill mgmt-status-' + status;
+    selo.textContent = rotulos[status] || status;
+  }
 }
 
 function renderizarObservacoesGerenciamento(cliente) {
@@ -599,195 +613,219 @@ Visao.templates.push({
   modo: 'innerHTML',
   id: 'tab-manage',
   html: `
-      <div class="bg-white p-5 sm:p-6 rounded-xl border border-zinc-200 shadow-sm space-y-6">
-        
-        <!-- Cabeçalho de Gerenciamento -->
-        <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-zinc-200 pb-4">
-          <div>
-            <h2 class="text-lg font-bold text-zinc-900 flex items-center">
-              <i class="fa-solid fa-screwdriver-wrench text-zinc-400 mr-2"></i> Gerenciamento do Registro
-            </h2>
-            <p id="manage-client-subtitle" class="text-xs text-zinc-500 mt-0.5">Local / Edifício: —</p>
-          </div>
-          <!-- Botão de Voltar e Alternar Urgência Global -->
-          <div class="flex items-center gap-2">
-            <button type="button" onclick="const cb = document.getElementById('edit-client-urgent'); cb.checked = !cb.checked;" class="px-3 py-2 rounded-lg text-xs font-bold border border-rose-300 text-rose-700 bg-rose-50 hover:bg-rose-100 transition-all flex items-center shadow-2xs" title="Alternar Urgência Global do Registro">
-              <i class="fa-solid fa-triangle-exclamation mr-1.5 text-rose-600"></i> Alternar Urgência Global
+      <div class="mgmt-shell">
+
+        <!-- Cabeçalho enxuto e fixo: identidade + estado + ações principais -->
+        <div class="mgmt-head">
+          <div class="mgmt-head-top">
+            <button type="button" onclick="fecharTelaGerenciamento()" class="mgmt-back" aria-label="Voltar à lista">
+              <i class="fa-solid fa-arrow-left"></i>
             </button>
-            <button type="button" onclick="fecharTelaGerenciamento()" class="bg-zinc-100 hover:bg-zinc-200 text-zinc-800 text-xs font-semibold px-3.5 py-2 rounded-lg transition-all flex items-center">
-              <i class="fa-solid fa-arrow-left mr-1.5"></i> Voltar à Lista
+            <div class="mgmt-head-id">
+              <h2 id="manage-client-title" class="mgmt-title">Gerenciamento do registro</h2>
+              <p id="manage-client-subtitle" class="mgmt-subtitle">Local / Edifício: —</p>
+            </div>
+            <span id="manage-status-pill" class="mgmt-status-pill">—</span>
+          </div>
+          <div class="mgmt-head-actions">
+            <button type="button" onclick="const cb = document.getElementById('edit-client-urgent'); cb.checked = !cb.checked; cb.dispatchEvent(new Event('change'));"
+                    class="mgmt-btn mgmt-btn-urgent" title="Alternar urgência global do registro">
+              <i class="fa-solid fa-triangle-exclamation"></i><span>Urgência</span>
             </button>
-          </div>
-        </div>
-
-        <!-- Seção 1: Dados Principais do Cadastro -->
-        <div class="space-y-3">
-          <h3 class="text-xs font-bold text-zinc-500 uppercase tracking-wider"><i class="fa-solid fa-id-card mr-1.5 text-zinc-400"></i> Informações Principais</h3>
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div class="md:col-span-2">
-              <label class="block text-xs font-bold text-zinc-700 uppercase mb-1">Nome / Título *</label>
-              <input type="text" id="edit-client-name" class="w-full text-sm border border-zinc-300 rounded-lg px-3 py-2 bg-zinc-50 focus:outline-none focus:ring-2 focus:ring-brand/25 focus:border-brand/60">
-            </div>
-            <div>
-              <label class="block text-xs font-bold text-zinc-700 uppercase mb-1">Classificação do Registro</label>
-              <select id="edit-client-type" class="w-full text-sm border border-zinc-300 rounded-lg px-3 py-2 bg-zinc-50 focus:outline-none focus:ring-2 focus:ring-brand/25 focus:border-brand/60">
-                <option value="obra">Obra (Instalação de Cliente)</option>
-                <option value="interno">Serviço Interno (Oficina/Manutenção)</option>
-              </select>
-            </div>
-            <div>
-              <label class="block text-xs font-bold text-zinc-700 uppercase mb-1">CPF</label>
-              <input type="text" id="edit-client-cpf" inputmode="numeric" class="w-full text-sm font-mono border border-zinc-300 rounded-lg px-3 py-2 bg-zinc-50 focus:outline-none focus:ring-2 focus:ring-brand/25 focus:border-brand/60">
-            </div>
-            <div>
-              <label class="block text-xs font-bold text-zinc-700 uppercase mb-1">Telefone</label>
-              <input type="tel" id="edit-client-phone" class="w-full text-sm font-mono border border-zinc-300 rounded-lg px-3 py-2 bg-zinc-50 focus:outline-none focus:ring-2 focus:ring-brand/25 focus:border-brand/60">
-            </div>
-            <div>
-              <label class="block text-xs font-bold text-zinc-700 uppercase mb-1">E-mail</label>
-              <input type="email" id="edit-client-email" class="w-full text-sm border border-zinc-300 rounded-lg px-3 py-2 bg-zinc-50 focus:outline-none focus:ring-2 focus:ring-brand/25 focus:border-brand/60">
-            </div>
-            <div class="md:col-span-2">
-              <label class="block text-xs font-bold text-zinc-700 uppercase mb-1">Endereço</label>
-              <input type="text" id="edit-client-address" class="w-full text-sm border border-zinc-300 rounded-lg px-3 py-2 bg-zinc-50 focus:outline-none focus:ring-2 focus:ring-brand/25 focus:border-brand/60">
-            </div>
-            <div>
-              <label class="block text-xs font-bold text-zinc-700 uppercase mb-1">Local / Edifício / Clínica</label>
-              <input type="text" id="edit-client-building" class="w-full text-sm border border-zinc-300 rounded-lg px-3 py-2 bg-zinc-50 focus:outline-none focus:ring-2 focus:ring-brand/25 focus:border-brand/60">
-            </div>
-            <div>
-              <label class="block text-xs font-bold text-zinc-700 uppercase mb-1">CEP</label>
-              <input type="text" id="edit-client-postal-code" inputmode="numeric" class="w-full text-sm font-mono border border-zinc-300 rounded-lg px-3 py-2 bg-zinc-50 focus:outline-none focus:ring-2 focus:ring-brand/25 focus:border-brand/60">
-            </div>
-            <div class="md:col-span-2">
-              <label class="block text-xs font-bold text-zinc-700 uppercase mb-1">Ponto de Referência</label>
-              <input type="text" id="edit-client-reference" class="w-full text-sm border border-zinc-300 rounded-lg px-3 py-2 bg-zinc-50 focus:outline-none focus:ring-2 focus:ring-brand/25 focus:border-brand/60">
-            </div>
-          </div>
-          <!-- Checkbox de Urgência na Tela de Gerenciamento -->
-          <div class="flex items-center space-x-2 pt-2">
-            <input type="checkbox" id="edit-client-urgent" class="w-4 h-4 accent-rose-600 rounded border-zinc-300 cursor-pointer">
-            <label for="edit-client-urgent" class="text-xs font-bold text-rose-700 uppercase cursor-pointer flex items-center">
-              <i class="fa-solid fa-triangle-exclamation mr-1.5 text-rose-600"></i> Marcar como Caráter de Urgência (Alta Prioridade)
-            </label>
-          </div>
-        </div>
-
-        <!-- Seção 2: Datas de Controle (agendado, prazo de conclusão, execução) -->
-        <div class="space-y-3 pt-3 border-t border-zinc-100">
-          <h3 class="text-xs font-bold text-zinc-500 uppercase tracking-wider"><i class="fa-solid fa-calendar-days mr-1.5 text-zinc-400"></i> Cronograma e Datas</h3>
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div class="p-3 bg-white rounded-lg border border-zinc-200 border-l-4 border-l-zinc-300 space-y-2">
-              <span class="text-[11px] font-bold text-zinc-600 uppercase block">Cadastro</span>
-              <div class="grid grid-cols-2 gap-1.5">
-                <input type="date" id="edit-registration-date" class="text-xs font-mono border border-zinc-300 rounded px-2 py-1.5 bg-white w-full">
-                <input type="time" id="edit-registration-time" class="text-xs font-mono border border-zinc-300 rounded px-2 py-1.5 bg-white w-full">
-              </div>
-            </div>
-            <div class="p-3 bg-white rounded-lg border border-zinc-200 border-l-2 border-l-slate-400 space-y-2">
-              <span class="text-[11px] font-bold text-zinc-600 uppercase block" title="Data marcada para a execução do serviço"><i class="fa-solid fa-calendar-check mr-1"></i> Agendado para</span>
-              <div class="grid grid-cols-2 gap-1.5">
-                <input type="date" id="edit-scheduled-date" class="text-xs font-mono border border-zinc-300 rounded px-2 py-1.5 bg-white w-full">
-                <input type="time" id="edit-scheduled-time" class="text-xs font-mono border border-zinc-300 rounded px-2 py-1.5 bg-white w-full">
-              </div>
-            </div>
-            <div class="p-3 bg-white rounded-lg border border-zinc-200 border-l-2 border-l-amber-500 space-y-2">
-              <span class="text-[11px] font-bold text-zinc-600 uppercase block" title="Alvo de conclusão (opcional). Não é a data agendada."><i class="fa-solid fa-flag-checkered mr-1"></i> Prazo de conclusão</span>
-              <div class="grid grid-cols-2 gap-1.5">
-                <input type="date" id="edit-deadline-date" class="text-xs font-mono border border-zinc-300 rounded px-2 py-1.5 bg-white w-full">
-                <input type="time" id="edit-deadline-time" class="text-xs font-mono border border-zinc-300 rounded px-2 py-1.5 bg-white w-full">
-              </div>
-            </div>
-            <div class="p-3 bg-white rounded-lg border border-zinc-200 border-l-2 border-l-blue-500 space-y-2">
-              <span class="text-[11px] font-bold text-zinc-600 uppercase block"><i class="fa-solid fa-play mr-1"></i> Início</span>
-              <div class="grid grid-cols-2 gap-1.5">
-                <input type="date" id="edit-start-date" class="text-xs font-mono border border-zinc-300 rounded px-2 py-1.5 bg-white w-full">
-                <input type="time" id="edit-start-time" class="text-xs font-mono border border-zinc-300 rounded px-2 py-1.5 bg-white w-full">
-              </div>
-            </div>
-            <div class="p-3 bg-white rounded-lg border border-zinc-200 border-l-2 border-l-emerald-500 space-y-2">
-              <span class="text-[11px] font-bold text-zinc-600 uppercase block"><i class="fa-solid fa-check mr-1"></i> Conclusão</span>
-              <div class="grid grid-cols-2 gap-1.5">
-                <input type="date" id="edit-completion-date" class="text-xs font-mono border border-zinc-300 rounded px-2 py-1.5 bg-white w-full">
-                <input type="time" id="edit-completion-time" class="text-xs font-mono border border-zinc-300 rounded px-2 py-1.5 bg-white w-full">
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Seção 3: Status Operacional -->
-        <div class="space-y-3 pt-3 border-t border-zinc-100">
-          <h3 class="text-xs font-bold text-zinc-500 uppercase tracking-wider"><i class="fa-solid fa-gauge-high mr-1.5 text-zinc-400"></i> Status Operacional</h3>
-          <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-            <button type="button" onclick="definirStatusInstalacaoRapido('ociosa')" id="inst-status-ociosa" class="p-3 text-xs font-bold rounded-lg border text-center transition-all bg-white text-zinc-700 hover:bg-zinc-50 shadow-2xs">Requer Agendamento</button>
-            <button type="button" onclick="definirStatusInstalacaoRapido('agendada')" id="inst-status-agendada" class="p-3 text-xs font-bold rounded-lg border text-center transition-all bg-white text-zinc-700 hover:bg-zinc-50 shadow-2xs">Agendada</button>
-            <button type="button" onclick="definirStatusInstalacaoRapido('andamento')" id="inst-status-andamento" class="p-3 text-xs font-bold rounded-lg border text-center transition-all bg-white text-zinc-700 hover:bg-zinc-50 shadow-2xs">Em Andamento</button>
-            <button type="button" onclick="definirStatusInstalacaoRapido('concluida')" id="inst-status-concluida" class="p-3 text-xs font-bold rounded-lg border text-center transition-all bg-white text-zinc-700 hover:bg-zinc-50 shadow-2xs">Concluída</button>
-            <button type="button" onclick="definirStatusInstalacaoRapido('cancelada')" id="inst-status-cancelada" class="p-3 text-xs font-bold rounded-lg border text-center transition-all bg-white text-zinc-700 hover:bg-zinc-50 shadow-2xs">Cancelada</button>
-          </div>
-        </div>
-
-        <!-- Seção 4: Atividades e Checklist de Campo -->
-        <div class="space-y-3 pt-3 border-t border-zinc-100">
-          <div class="flex items-center justify-between">
-            <h3 class="text-xs font-bold text-zinc-500 uppercase tracking-wider flex items-center">
-              <i class="fa-solid fa-list-check mr-1.5 text-zinc-400"></i> Atividades e Checklist de Campo (Com Notas por Tarefa)
-            </h3>
-            <button type="button" onclick="adicionarTarefaGerenciamento()" class="bg-zinc-800 hover:bg-zinc-700 text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition-all flex items-center shadow-2xs">
-              <i class="fa-solid fa-plus mr-1.5"></i> Nova Atividade
-            </button>
-          </div>
-          <div id="management-tasks-list" class="space-y-3">
-            <!-- Renderizado via JS -->
-          </div>
-        </div>
-
-        <!-- Seção 5: Estoque e Materiais (instalação + atividades) -->
-        <div class="space-y-3 pt-3 border-t border-zinc-100">
-          <div id="management-stock-area"></div>
-        </div>
-
-        <!-- Seção 6: Observações Gerais do Cadastro -->
-        <div class="space-y-3 pt-3 border-t border-zinc-100">
-          <div class="flex items-center justify-between">
-            <h3 class="text-xs font-bold text-zinc-500 uppercase tracking-wider flex items-center">
-              <i class="fa-solid fa-comment-dots mr-1.5 text-zinc-400"></i> Observações Gerais e Histórico
-            </h3>
-            <button type="button" onclick="adicionarObservacaoGerenciamento()" class="bg-zinc-800 hover:bg-zinc-700 text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition-all flex items-center shadow-2xs">
-              <i class="fa-solid fa-plus mr-1.5"></i> Adicionar Observação
-            </button>
-          </div>
-          <div id="management-observations-list" class="space-y-2.5">
-            <!-- Renderizado via JS -->
-          </div>
-        </div>
-
-        <!-- Seção 7: ZONA DE EXCLUSÃO SEGURA (Isolada no Rodapé da Tela) -->
-        <div class="pt-8 border-t-2 border-dashed border-rose-200 mt-10">
-          <div class="bg-rose-50/70 border border-rose-200 p-4 rounded-xl flex flex-col sm:flex-row items-center justify-between gap-4">
-            <div>
-              <h4 class="font-bold text-xs text-rose-900 uppercase tracking-wider flex items-center">
-                <i class="fa-solid fa-triangle-exclamation mr-2 text-rose-600"></i> Zona de Exclusão do Registro
-              </h4>
-              <p class="text-xs text-rose-700/80 mt-0.5">Esta ação é irreversível e removerá permanentemente o cadastro e seu histórico.</p>
-            </div>
-            <button type="button" onclick="excluirClientePeloGerenciamento()" class="shrink-0 bg-rose-700 hover:bg-rose-800 text-white text-xs font-bold px-4 py-2.5 rounded-lg transition-all shadow-xs flex items-center">
-              <i class="fa-solid fa-trash-can mr-2"></i> Excluir Definitivamente
+            <button type="button" onclick="salvarEFecharTelaGerenciamento()" class="mgmt-btn mgmt-btn-primary">
+              <i class="fa-solid fa-floppy-disk"></i><span>Salvar</span>
             </button>
           </div>
         </div>
 
-      </div>
+        <!-- 1. RESUMO: identidade, status e datas-chave (aberto por padrão) -->
+        <details class="mgmt-sec" data-default-open="true" open>
+          <summary>
+            <span><i class="fa-solid fa-id-card"></i> Resumo</span>
+            <span class="mgmt-sec-hint">status, datas-chave e identificação</span>
+          </summary>
+          <div class="mgmt-sec-body">
+            <div class="mgmt-grid">
+              <div class="mgmt-field mgmt-col-2">
+                <label for="edit-client-name">Nome / título *</label>
+                <input type="text" id="edit-client-name">
+              </div>
+              <div class="mgmt-field">
+                <label for="edit-client-type">Classificação</label>
+                <select id="edit-client-type">
+                  <option value="obra">Obra (instalação de cliente)</option>
+                  <option value="interno">Serviço interno (oficina/manutenção)</option>
+                </select>
+              </div>
+              <div class="mgmt-field">
+                <label for="edit-client-urgent">Prioridade</label>
+                <label class="mgmt-check" for="edit-client-urgent">
+                  <input type="checkbox" id="edit-client-urgent">
+                  <span>Marcar como urgente</span>
+                </label>
+              </div>
+            </div>
 
-      <!-- BARRA DE AÇÕES FLUTUANTE/FIXA INFERIOR (COM BOTÃO SALVAR ISOLADO) -->
-      <div class="sticky bottom-4 z-20 bg-white/90 backdrop-blur-md text-zinc-800 px-6 py-4 rounded-2xl border border-zinc-200 shadow-xl flex flex-wrap items-center justify-between gap-4">
-        <div class="flex items-center space-x-2 text-xs text-zinc-500">
-          <i class="fa-solid fa-circle-info text-amber-500"></i>
-          <span>Todas as alterações pendentes devem ser salvas antes de sair.</span>
-        </div>
-        <div class="flex items-center space-x-3 w-full sm:w-auto justify-end">
-          <button type="button" onclick="salvarEFecharTelaGerenciamento()" class="w-full sm:w-auto bg-zinc-900 hover:bg-zinc-700 text-white font-semibold px-8 py-3 rounded-full shadow-sm transition-all flex items-center justify-center text-base cursor-pointer">
-            <i class="fa-solid fa-floppy-disk mr-2"></i> Salvar Alterações
+            <div class="mgmt-block">
+              <h3 class="mgmt-block-title"><i class="fa-solid fa-gauge-high"></i> Status operacional</h3>
+              <div class="mgmt-status-grid">
+                <button type="button" onclick="definirStatusInstalacaoRapido('ociosa')" id="inst-status-ociosa" class="mgmt-status-btn">Requer agendamento</button>
+                <button type="button" onclick="definirStatusInstalacaoRapido('agendada')" id="inst-status-agendada" class="mgmt-status-btn">Agendada</button>
+                <button type="button" onclick="definirStatusInstalacaoRapido('andamento')" id="inst-status-andamento" class="mgmt-status-btn">Em andamento</button>
+                <button type="button" onclick="definirStatusInstalacaoRapido('concluida')" id="inst-status-concluida" class="mgmt-status-btn">Concluída</button>
+                <button type="button" onclick="definirStatusInstalacaoRapido('cancelada')" id="inst-status-cancelada" class="mgmt-status-btn">Cancelada</button>
+              </div>
+            </div>
+
+            <div class="mgmt-block">
+              <h3 class="mgmt-block-title"><i class="fa-solid fa-calendar-days"></i> Datas-chave</h3>
+              <div class="mgmt-dates-grid">
+                <div class="mgmt-date">
+                  <span class="mgmt-date-lbl">Cadastro</span>
+                  <div class="mgmt-date-inputs">
+                    <input type="date" id="edit-registration-date">
+                    <input type="time" id="edit-registration-time">
+                  </div>
+                </div>
+                <div class="mgmt-date">
+                  <span class="mgmt-date-lbl">Agendado para</span>
+                  <div class="mgmt-date-inputs">
+                    <input type="date" id="edit-scheduled-date">
+                    <input type="time" id="edit-scheduled-time">
+                  </div>
+                </div>
+                <div class="mgmt-date">
+                  <span class="mgmt-date-lbl">Prazo de conclusão</span>
+                  <div class="mgmt-date-inputs">
+                    <input type="date" id="edit-deadline-date">
+                    <input type="time" id="edit-deadline-time">
+                  </div>
+                </div>
+                <div class="mgmt-date">
+                  <span class="mgmt-date-lbl">Início</span>
+                  <div class="mgmt-date-inputs">
+                    <input type="date" id="edit-start-date">
+                    <input type="time" id="edit-start-time">
+                  </div>
+                </div>
+                <div class="mgmt-date">
+                  <span class="mgmt-date-lbl">Conclusão</span>
+                  <div class="mgmt-date-inputs">
+                    <input type="date" id="edit-completion-date">
+                    <input type="time" id="edit-completion-time">
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <!-- 2. CONTATO E ENDEREÇO (recolhido por padrão) -->
+        <details class="mgmt-sec" data-default-open="false">
+          <summary>
+            <span><i class="fa-solid fa-address-book"></i> Contato e endereço</span>
+            <span class="mgmt-sec-hint">CPF, telefone, e-mail, local</span>
+          </summary>
+          <div class="mgmt-sec-body">
+            <div class="mgmt-grid">
+              <div class="mgmt-field">
+                <label for="edit-client-cpf">CPF</label>
+                <input type="text" id="edit-client-cpf" inputmode="numeric">
+              </div>
+              <div class="mgmt-field">
+                <label for="edit-client-phone">Telefone</label>
+                <input type="tel" id="edit-client-phone">
+              </div>
+              <div class="mgmt-field">
+                <label for="edit-client-email">E-mail</label>
+                <input type="email" id="edit-client-email">
+              </div>
+              <div class="mgmt-field mgmt-col-2">
+                <label for="edit-client-address">Endereço</label>
+                <input type="text" id="edit-client-address">
+              </div>
+              <div class="mgmt-field">
+                <label for="edit-client-building">Local / edifício / clínica</label>
+                <input type="text" id="edit-client-building">
+              </div>
+              <div class="mgmt-field">
+                <label for="edit-client-postal-code">CEP</label>
+                <input type="text" id="edit-client-postal-code" inputmode="numeric">
+              </div>
+              <div class="mgmt-field mgmt-col-2">
+                <label for="edit-client-reference">Ponto de referência</label>
+                <input type="text" id="edit-client-reference">
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <!-- 3. TAREFAS (aberto por padrão) -->
+        <details class="mgmt-sec" data-default-open="true" open>
+          <summary>
+            <span><i class="fa-solid fa-list-check"></i> Tarefas</span>
+            <span class="mgmt-sec-hint">checklist de campo, datas por etapa e notas</span>
+          </summary>
+          <div class="mgmt-sec-body">
+            <div class="mgmt-sec-actions">
+              <button type="button" onclick="adicionarTarefaGerenciamento()" class="mgmt-btn mgmt-btn-soft">
+                <i class="fa-solid fa-plus"></i><span>Nova atividade</span>
+              </button>
+            </div>
+            <div id="management-tasks-list" class="space-y-3"></div>
+          </div>
+        </details>
+
+        <!-- 4. MATERIAIS / ESTOQUE (recolhido) -->
+        <details class="mgmt-sec" data-default-open="false">
+          <summary>
+            <span><i class="fa-solid fa-boxes-stacked"></i> Materiais e estoque</span>
+            <span class="mgmt-sec-hint">lançamentos da instalação e das atividades</span>
+          </summary>
+          <div class="mgmt-sec-body">
+            <div id="management-stock-area"></div>
+          </div>
+        </details>
+
+        <!-- 5. OBSERVAÇÕES E HISTÓRICO (recolhido) -->
+        <details class="mgmt-sec" data-default-open="false">
+          <summary>
+            <span><i class="fa-solid fa-comment-dots"></i> Observações e histórico</span>
+            <span class="mgmt-sec-hint">anotações e auditoria de mudanças</span>
+          </summary>
+          <div class="mgmt-sec-body">
+            <div class="mgmt-sec-actions">
+              <button type="button" onclick="adicionarObservacaoGerenciamento()" class="mgmt-btn mgmt-btn-soft">
+                <i class="fa-solid fa-plus"></i><span>Adicionar observação</span>
+              </button>
+            </div>
+            <div id="management-observations-list" class="space-y-2.5"></div>
+            <div class="mgmt-block">
+              <h3 class="mgmt-block-title"><i class="fa-solid fa-clock-rotate-left"></i> Histórico do cadastro</h3>
+              <div id="management-client-history-list" class="space-y-2 max-h-80 overflow-y-auto pr-1"></div>
+            </div>
+          </div>
+        </details>
+
+        <!-- 6. ZONA DE EXCLUSÃO (recolhida e isolada) -->
+        <details class="mgmt-sec mgmt-sec-danger" data-default-open="false">
+          <summary>
+            <span><i class="fa-solid fa-triangle-exclamation"></i> Zona de exclusão</span>
+            <span class="mgmt-sec-hint">ação irreversível</span>
+          </summary>
+          <div class="mgmt-sec-body">
+            <p class="mgmt-danger-text">Esta ação remove permanentemente o cadastro e seu histórico.</p>
+            <button type="button" onclick="excluirClientePeloGerenciamento()" class="mgmt-btn mgmt-btn-danger">
+              <i class="fa-solid fa-trash-can"></i><span>Excluir definitivamente</span>
+            </button>
+          </div>
+        </details>
+
+        <!-- Barra de ações fixa no rodapé (mobile) / inline no desktop -->
+        <div class="mgmt-savebar">
+          <span class="mgmt-savebar-hint"><i class="fa-solid fa-circle-info"></i> Salve antes de sair.</span>
+          <button type="button" onclick="salvarEFecharTelaGerenciamento()" class="mgmt-btn mgmt-btn-primary mgmt-btn-save">
+            <i class="fa-solid fa-floppy-disk"></i><span>Salvar alterações</span>
           </button>
         </div>
       </div>

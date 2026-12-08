@@ -148,33 +148,25 @@ function htmlCabecalhoGrupoInstalacao(cliente, colunaKey, resumo) {
              onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();abrirTelaGerenciamento('${cliente.id}');}"
              title="Abrir cadastro ${escaparAtributo(cliente.code || '')}">
           <i class="fa-solid ${tipo === 'interno' ? 'fa-screwdriver-wrench' : 'fa-building'} text-zinc-400"></i>
-          <span class="font-mono text-[10px] bg-white border border-zinc-300 px-1.5 py-0.5 rounded font-bold text-zinc-700">${escaparAtributo(cliente.code || '')}</span>
+          <span class="kb-code">${escaparAtributo(cliente.code || '')}</span>
           <strong class="kb-group-name">${escaparAtributo(cliente.name || 'Cadastro')}</strong>
           <span class="kb-chip ${classeStatus}" title="Status da instalação derivado das tarefas"><i class="fa-solid fa-house-chimney"></i> ${rotuloStatusInstalacao(cliente)}</span>
         </div>
         <div class="kb-group-meta">
           ${
             resumo.concluidasSemInstalacao
-              ? htmlSeloContagem(
-                  `${resumo.concluidasSemInstalacao} tarefa(s) concluída(s) sem instalação concluída`,
-                  'kb-chip-alerta',
-                  'fa-triangle-exclamation'
-                )
+              ? `<span class="kb-alert-icon" title="${resumo.concluidasSemInstalacao} tarefa(s) concluída(s) sem instalação concluída — não entram no faturamento"><i class="fa-solid fa-triangle-exclamation"></i></span>`
               : ''
           }
           ${
             resumo.instalacaoConcluidaComTarefaAberta
-              ? htmlSeloContagem(
-                  `instalação concluída · ${resumo.instalacaoConcluidaComTarefaAberta} tarefa(s) em aberto`,
-                  'kb-chip-info',
-                  'fa-circle-info'
-                )
+              ? `<span class="kb-alert-icon kb-alert-info" title="Instalação concluída com ${resumo.instalacaoConcluidaComTarefaAberta} tarefa(s) em aberto"><i class="fa-solid fa-circle-info"></i></span>`
               : ''
           }
-          ${htmlSeloContagem(`${resumo.abertas} aberta(s)`, 'bg-white text-zinc-700 border-zinc-300', 'fa-list-check')}
-          ${resumo.atrasadas ? htmlSeloContagem(`${resumo.atrasadas} atrasada(s)`, 'bg-rose-100 text-rose-800 border-rose-300', 'fa-triangle-exclamation') : ''}
-          ${resumo.urgentes ? htmlSeloContagem(`${resumo.urgentes} urgente(s)`, 'bg-rose-600 text-white border-rose-700', 'fa-bolt') : ''}
-          <button type="button" class="kb-col-add kb-col-add-primary" title="Criar tarefa vinculada a este cadastro"
+          <span class="kb-group-count">${resumo.abertas} aberta(s)${
+            resumo.atrasadas ? ` · <b class="kb-count-late">${resumo.atrasadas} atrasada(s)</b>` : ''
+          }${resumo.urgentes ? ` · <b class="kb-count-late">${resumo.urgentes} urgente(s)</b>` : ''}</span>
+          <button type="button" class="kb-col-add" title="Criar tarefa vinculada a este cadastro"
                   onclick="event.stopPropagation();abrirModalTarefaRapida('${tipo}','${cliente.id}','${colunaKey}')">
             <i class="fa-solid fa-plus"></i> Tarefa
           </button>
@@ -201,10 +193,24 @@ function renderizarFiltrosKanban() {
         )}</option>`
     )
   ].join('');
+  const opcoesRegistro = [
+    ['all', 'Tudo'],
+    ['obra', 'Instalações externas'],
+    ['interno', 'Cycosa Motors (interno)']
+  ]
+    .map(
+      ([valor, rotulo]) =>
+        `<option value="${valor}" ${estado.filtroTipoKanban === valor ? 'selected' : ''}>${rotulo}</option>`
+    )
+    .join('');
   barra.innerHTML = `
-    ${chip('all', 'Tudo', 'fa-layer-group')}
-    ${chip('obra', 'Instalações Externas', 'fa-building')}
-    ${chip('interno', 'Cycosa Motors (Interno)', 'fa-screwdriver-wrench')}
+    <label class="kb-filter kb-filter-select kb-filter-registro-mobile" title="Filtrar pelo tipo de registro">
+      <i class="fa-solid fa-layer-group mr-1.5"></i>
+      <select id="kanban-registro-mobile" onchange="definirTipoKanban(this.value)" aria-label="Tipo de registro">${opcoesRegistro}</select>
+    </label>
+    <span class="kb-filter-chip-desktop">${chip('all', 'Tudo', 'fa-layer-group')}</span>
+    <span class="kb-filter-chip-desktop">${chip('obra', 'Instalações Externas', 'fa-building')}</span>
+    <span class="kb-filter-chip-desktop">${chip('interno', 'Cycosa Motors (Interno)', 'fa-screwdriver-wrench')}</span>
     <label class="kb-filter kb-type-filter" title="Filtrar as tarefas pelo tipo">
       <i class="fa-solid fa-tags mr-1.5"></i>
       <select id="kanban-type-filter" onchange="definirTipoTarefaKanban(this.value)">${opcoesTipo}</select>
@@ -392,15 +398,17 @@ function renderizarKanbanTarefas() {
       <div class="kb-lane-head" role="button" tabindex="0" onclick="alternarRaiaKanban('${raia.type}')">
         <span class="flex items-center gap-2 font-bold text-sm uppercase tracking-wide ${raia.accent}">
           <i class="fa-solid ${recolhida ? 'fa-chevron-right' : 'fa-chevron-down'} text-xs text-zinc-400 w-3"></i>
-          <i class="fa-solid ${raia.icon}"></i> ${raia.title}
+          <i class="fa-solid ${raia.icon}"></i>
+          <span class="kb-lane-title-full">${raia.title}</span>
+          <span class="kb-lane-title-short">${raia.title.split(' — ')[0]}</span>
         </span>
         <span class="flex items-center gap-2 text-xs flex-wrap">
-          <span class="kb-chip bg-white text-zinc-700 border-zinc-300">${tarefasAbertas} tarefa(s) em aberto</span>
-          <span class="kb-chip bg-white text-zinc-700 border-zinc-300">${clientesComItens.size} cadastro(s) no grupo</span>
-          ${urgentesRaia ? `<span class="kb-chip bg-rose-600 text-white border-rose-700 font-extrabold"><i class="fa-solid fa-triangle-exclamation"></i> ${urgentesRaia} urgente(s)</span>` : ''}
+          <span class="kb-chip bg-white text-zinc-700 border-zinc-300">${tarefasAbertas} abertas</span>
+          <span class="kb-chip bg-white text-zinc-700 border-zinc-300 kb-hide-mobile">${clientesComItens.size} cadastros</span>
+          ${urgentesRaia ? `<span class="kb-chip bg-rose-600 text-white border-rose-700 font-extrabold"><i class="fa-solid fa-triangle-exclamation"></i> ${urgentesRaia} urgentes</span>` : ''}
           ${
             atrasadas
-              ? `<span class="kb-chip bg-rose-100 text-rose-800 border-rose-300">${atrasadas} atrasada(s)</span>`
+              ? `<span class="kb-chip bg-rose-100 text-rose-800 border-rose-300">${atrasadas} atrasadas</span>`
               : ''
           }
           <button onclick="event.stopPropagation();abrirModalTarefaRapida('${

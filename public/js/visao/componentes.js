@@ -81,6 +81,176 @@ function htmlDatasDoCartao(entidade, tipo) {
   );
 }
 
+/* ---------------------------------------------------------------------
+ * FACE ENXUTA DO CARTÃO (2026)
+ * ---------------------------------------------------------------------
+ * O cartão mostra só o essencial: código + nome, local, UM estado,
+ * progresso e urgência. Toda ação vive no menu "…" (alvos >= 44 px),
+ * que reutiliza exatamente os mesmos handlers de antes.
+ * ------------------------------------------------------------------- */
+
+function progressoDoRegistro(cliente) {
+  const tarefas = (cliente.tasks || []).filter(tarefa => tarefa && String(tarefa.text || '').trim());
+  if (!tarefas.length) return null;
+  const concluidas = tarefas.filter(tarefa => tarefa.status === 'completed').length;
+  return { concluidas, total: tarefas.length, percentual: Math.round((concluidas / tarefas.length) * 100) };
+}
+
+function htmlProgressoFace(cliente) {
+  const progresso = progressoDoRegistro(cliente);
+  if (!progresso) return '';
+  return `<div class="kb-progress" title="${progresso.concluidas} de ${progresso.total} tarefa(s) concluída(s)">
+    <span class="kb-progress-track"><span class="kb-progress-fill ${
+      progresso.percentual === 100 ? 'kb-progress-full' : ''
+    }" style="width:${progresso.percentual}%"></span></span>
+    <span class="kb-progress-num">${progresso.concluidas}/${progresso.total}</span>
+  </div>`;
+}
+
+/* Um único chip de estado na face: atrasado > agendado > sem data. */
+function htmlChipEstadoFace(entidade, chaveColuna, tipo) {
+  const concluida =
+    tipo === 'tarefa'
+      ? chaveColuna === 'concluida' || entidade.kanbanStatus === 'concluida'
+      : chaveColuna === 'concluida' || entidade.installationStatus === 'concluida';
+  if (concluida) {
+    return '<span class="kb-chip kb-chip-face kb-chip-concluida"><i class="fa-solid fa-check"></i> Concluída</span>';
+  }
+  const atrasado = tipo === 'tarefa' ? tarefaEstaAtrasada(entidade) : registroEstaAtrasado(entidade);
+  if (atrasado) {
+    return '<span class="kb-chip kb-chip-face kb-chip-late"><i class="fa-solid fa-triangle-exclamation"></i> Atrasada</span>';
+  }
+  if (entidade.scheduledDate) {
+    return `<span class="kb-chip kb-chip-face kb-chip-sched"><i class="fa-regular fa-calendar"></i> ${formatarDataInteligente(
+      entidade.scheduledDate,
+      entidade.scheduledTime
+    )}</span>`;
+  }
+  return '<span class="kb-chip kb-chip-face kb-chip-nodate"><i class="fa-regular fa-calendar"></i> Sem data</span>';
+}
+
+function htmlSeloUrgenciaFace() {
+  return '<span class="kb-seal-urgent" title="Marcado como urgente"><i class="fa-solid fa-bolt"></i> Urgente</span>';
+}
+
+/* Gatilho do menu do cartão. O dropdown é único e vive no body (index.html),
+   então nunca é cortado pelo scroll da coluna. */
+function htmlGatilhoMenu(tipo, clienteId, tarefaId, temAlerta) {
+  return `<button type="button" class="kb-menu-trigger" aria-haspopup="menu" aria-label="Mais ações deste cartão"
+    onclick="event.stopPropagation();abrirMenuCartao(event,'${tipo}','${clienteId}','${tarefaId || ''}')">
+    <i class="fa-solid fa-ellipsis"></i>${temAlerta ? '<span class="kb-alert-dot" aria-hidden="true"></span>' : ''}
+  </button>`;
+}
+
+function fecharMenuCartao() {
+  const menu = document.getElementById('kb-menu-pop');
+  if (!menu) return;
+  menu.classList.remove('aberto');
+  menu.setAttribute('aria-hidden', 'true');
+  menu.innerHTML = '';
+}
+
+/* Monta o menu "…" com TODAS as ações que antes ficavam na face do cartão. */
+function abrirMenuCartao(evento, tipo, clienteId, tarefaId) {
+  if (evento && evento.stopPropagation) evento.stopPropagation();
+  const cliente = Estado.dadosClientes.find(item => item.id === clienteId);
+  const menu = document.getElementById('kb-menu-pop');
+  if (!cliente || !menu) return;
+
+  const tarefa = tipo === 'tarefa' ? (cliente.tasks || []).find(item => item.id === tarefaId) : null;
+  if (tipo === 'tarefa' && !tarefa) return;
+  const statusAtual = tipo === 'tarefa' ? tarefa.kanbanStatus || 'ociosa' : cliente.installationStatus || 'ociosa';
+  const colunas = tipo === 'tarefa' ? COLUNAS_DE_TAREFAS : COLUNAS_DE_REGISTROS;
+  const indice = colunas.findIndex(item => item.key === statusAtual);
+  const proxima = indice >= 0 ? colunas[indice + 1] : null;
+  const tipoRegistro = cliente.recordType === 'interno' ? 'interno' : 'obra';
+  const rotuloProxima = proxima ? (typeof proxima.label === 'string' ? proxima.label : proxima.label[tipoRegistro]) : '';
+
+  let totalNotas = 0;
+  const notas = Array.isArray(tarefa ? tarefa.phaseNotes : cliente.phaseNotes) ? (tarefa ? tarefa.phaseNotes : cliente.phaseNotes) : [];
+  totalNotas = notas.filter(nota => nota.status === statusAtual).length;
+  let totalEstoque = 0;
+  try { totalEstoque = EstoqueIntegracao.contarMovimentosDoContexto(clienteId, tipo === 'tarefa' ? tarefaId : ''); } catch (_) { totalEstoque = 0; }
+
+  const acoes = [];
+  const acao = (icone, rotulo, chamada, extra) =>
+    acoes.push(`<button type="button" role="menuitem" class="kb-menu-item ${extra || ''}" onclick="${chamada}">
+      <i class="fa-solid ${icone}"></i><span>${rotulo}</span></button>`);
+
+  if (tipo === 'tarefa') {
+    acao('fa-pen-to-square', 'Abrir detalhe', `fecharMenuCartao();abrirTelaGerenciamento('${clienteId}','${tarefaId}')`);
+  } else {
+    acao('fa-pen-to-square', 'Abrir / editar registro', `fecharMenuCartao();abrirTelaGerenciamento('${clienteId}')`);
+  }
+  acao('fa-note-sticky', totalNotas ? `Observações da etapa (${totalNotas})` : 'Observação da etapa',
+    `fecharMenuCartao();abrirModalNotasFase('${clienteId}','${tarefaId || ''}')`);
+  acao('fa-calendar-days', 'Alterar datas', `fecharMenuCartao();abrirModalEditarDatas('${clienteId}','${tarefaId || ''}')`);
+  acao('fa-boxes-stacked', totalEstoque ? `Movimentar estoque (${totalEstoque})` : 'Movimentar estoque',
+    `fecharMenuCartao();abrirModalMovimentacaoEstoque('${clienteId}','${tarefaId || ''}')`);
+
+  if (cliente.installationStatus !== 'cancelada') {
+    const statusNovaTarefa = ['ociosa', 'agendada', 'andamento'].includes(cliente.installationStatus)
+      ? cliente.installationStatus
+      : 'ociosa';
+    acao('fa-plus', 'Nova tarefa neste cadastro',
+      `fecharMenuCartao();abrirModalTarefaRapida('${tipoRegistro}','${clienteId}','${statusNovaTarefa}')`);
+  }
+
+  acao('fa-arrow-right-arrow-left', 'Mover etapa',
+    `fecharMenuCartao();abrirModalMoverMobile('${tipo}','${clienteId}','${tarefaId || ''}')`);
+
+  if (proxima) {
+    const chamada = tipo === 'tarefa'
+      ? `fecharMenuCartao();avancarStatusTarefa('${clienteId}','${tarefaId}')`
+      : `fecharMenuCartao();avancarStatusCliente('${clienteId}')`;
+    acao('fa-arrow-right', `Avançar para ${escaparAtributo(rotuloProxima)}`, chamada, 'kb-menu-item-primary');
+  }
+
+  if (tipo === 'tarefa') {
+    const statusInstalacao = cliente.installationStatus || 'ociosa';
+    if (tarefa.kanbanStatus === 'concluida' && statusInstalacao !== 'concluida' && statusInstalacao !== 'cancelada') {
+      acao('fa-house-circle-check', 'Concluir instalação',
+        `fecharMenuCartao();moverClienteParaStatus('${clienteId}','concluida')`, 'kb-menu-item-alert');
+    }
+  } else if (cliente.installationStatus === 'concluida') {
+    acao('fa-rotate-left', 'Reabrir instalação', `fecharMenuCartao();moverClienteParaStatus('${clienteId}','andamento')`);
+  }
+
+  if (tipo === 'tarefa' && (tarefa.isUrgent || cliente.isUrgent)) {
+    acao('fa-chevron-up', 'Subir prioridade',
+      `fecharMenuCartao();moverPrioridade('tarefa','${clienteId}','${tarefaId}',-1)`);
+    acao('fa-chevron-down', 'Descer prioridade',
+      `fecharMenuCartao();moverPrioridade('tarefa','${clienteId}','${tarefaId}',1)`);
+  }
+
+  menu.innerHTML = `<div class="kb-menu-title">${escaparAtributo(cliente.code || '')} · ${escaparAtributo(
+    cliente.name || ''
+  )}${tipo === 'tarefa' && tarefa.text ? ' — ' + escaparAtributo(tarefa.text) : ''}</div>${acoes.join('')}`;
+
+  menu.classList.add('aberto');
+  menu.setAttribute('aria-hidden', 'false');
+
+  /* Posiciona junto ao gatilho, mantendo o menu dentro da viewport. */
+  const gatilho = evento && evento.currentTarget ? evento.currentTarget : null;
+  if (gatilho && gatilho.getBoundingClientRect) {
+    const rect = gatilho.getBoundingClientRect();
+    const largura = 250;
+    const altura = Math.min(340, 52 + acoes.length * 46);
+    const esquerda = Math.max(8, Math.min(rect.right - largura, window.innerWidth - largura - 8));
+    const topo = rect.bottom + 6 + altura > window.innerHeight ? Math.max(8, rect.top - altura - 6) : rect.bottom + 6;
+    menu.style.left = esquerda + 'px';
+    menu.style.top = topo + 'px';
+  }
+}
+
+if (!window.__kbMenuFora) {
+  window.__kbMenuFora = true;
+  document.addEventListener('click', fecharMenuCartao);
+  document.addEventListener('keydown', evento => { if (evento.key === 'Escape') fecharMenuCartao(); });
+  window.addEventListener('resize', fecharMenuCartao);
+  window.addEventListener('scroll', fecharMenuCartao, true);
+}
+
 function htmlContadoresTarefas(cliente, tarefas) {
   const abertas = tarefas.filter(tarefa => tarefa.kanbanStatus !== 'concluida' && tarefa.kanbanStatus !== 'cancelada');
   const atrasadas = abertas.filter(tarefaEstaAtrasada).length;
@@ -210,52 +380,24 @@ function construirCartaoKanban(cliente, chaveColuna, semAtividades = false) {
     : '';
 
   return `
-  <div id="kb-card-c-${cliente.id}" class="kb-card kb-card-registro border-l-4 ${bordaLateral}"
+  <div id="kb-card-c-${cliente.id}" class="kb-card kb-card-registro kb-card-limpo border-l-4 ${bordaLateral}"
        onclick="abrirTelaGerenciamento('${cliente.id}')">
-    <div class="min-w-0">
-      <div class="break-words">
-        <span class="font-mono text-[10px] bg-zinc-100 border border-zinc-200 px-1.5 py-0.5 rounded font-bold text-zinc-700 mr-1">${cliente.code || ''}</span>
-        <h4 class="font-bold text-zinc-900 text-sm leading-snug inline">${escaparAtributo(cliente.name)}</h4>
+    <div class="kb-card-top">
+      <div class="kb-card-idline">
+        <span class="kb-code">${escaparAtributo(cliente.code || '')}</span>
+        <h4 class="kb-card-title">${escaparAtributo(cliente.name)}</h4>
       </div>
-      ${semAtividades ? '<div class="pt-1"><span class="kb-chip bg-zinc-50 text-zinc-600 border-zinc-200"><i class="fa-regular fa-circle-dot"></i> Registro sem atividades</span></div>' : ''}
+      ${htmlGatilhoMenu('registro', cliente.id, '', false)}
     </div>
-    ${
-      badgeUrgente || (atrasado && !urgente)
-        ? `<div class="flex flex-wrap items-center gap-1">${badgeUrgente}${
-            atrasado && !urgente
-              ? '<span class="kb-chip bg-rose-100 text-rose-800 border-rose-300"><i class="fa-solid fa-triangle-exclamation"></i> Atrasada</span>'
-              : ''
-          }</div>`
-        : ''
-    }
-    <p class="text-xs text-zinc-500 truncate"><i class="fa-solid fa-location-dot mr-1 text-zinc-400"></i>${escaparAtributo(
+    <p class="kb-card-local"><i class="fa-solid fa-location-dot"></i>${escaparAtributo(
       cliente.building || cliente.address || 'Local não informado'
     )}</p>
-    ${chipData ? `<div>${chipData}</div>` : ''}
-    ${
-      tarefas.length
-        ? `
-    <div>
-      <div class="flex items-center justify-between text-[11px] text-zinc-500 mb-1">
-        <span>Tarefas</span><span class="font-mono font-semibold">${concluidas}/${tarefas.length}</span>
-      </div>
-      <div class="w-full bg-zinc-100 rounded-full h-1.5"><div class="h-1.5 rounded-full ${
-        percentual === 100 ? 'bg-emerald-500' : 'bg-zinc-400'
-      }" style="width:${percentual}%"></div></div>
+    <div class="kb-card-statusline">
+      ${htmlChipEstadoFace(cliente, chaveColuna, 'registro')}
+      ${urgente ? htmlSeloUrgenciaFace() : ''}
+      ${semAtividades ? '<span class="kb-mini-note">sem atividades</span>' : ''}
     </div>
-    ${htmlContadoresTarefas(cliente, tarefas)}
-    ${htmlTarefasFilhas(cliente, tarefas)}
-    ${htmlPendentes || maisPendentes ? `<ul class="space-y-1 text-xs">${htmlPendentes}${maisPendentes}</ul>` : ''}`
-        : ''
-    }
-    <div class="pt-2 border-t border-zinc-100 space-y-2">
-      <div class="kb-dates">${htmlDatasDoCartao(cliente, 'cliente')}</div>
-      <div class="flex items-center justify-between gap-2 pt-1.5 border-t border-dashed border-zinc-200">
-        <div class="flex items-center gap-1">${botaoDatas}${botaoNota}${botaoEstoque}</div>
-        <div class="flex items-center gap-1">${botaoNovaTarefa}${botaoAvancar}</div>
-      </div>
-      ${htmlAcoesMoveis('registro', cliente.id, '')}
-    </div>
+    ${htmlProgressoFace(cliente)}
   </div>`;
 }
 
@@ -356,42 +498,26 @@ function construirCartaoTarefa(cliente, tarefa, chaveColuna) {
     ? `<button type="button" onclick="event.stopPropagation();moverClienteParaStatus('${cliente.id}','concluida')" class="kb-btn-adv kb-btn-concluir-inst" title="Concluir a instalação deste cadastro (a tarefa concluída não conclui sozinha)"><i class="fa-solid fa-house-circle-check"></i> Concluir instalação</button>`
     : '';
 
+  const temAlerta = !!(badgeDivergencia || tarefaConcluidaSemInstalacao);
   return `
-  <div id="kb-card-t-${tarefa.id}" class="kb-card${classeConcluida} border-l-4 ${bordaLateral}" draggable="true"
+  <div id="kb-card-t-${tarefa.id}" class="kb-card kb-card-tarefa kb-card-limpo${classeConcluida} border-l-4 ${bordaLateral}" draggable="true"
        ondragstart="iniciarArrasteTarefa(event,'${cliente.id}','${tarefa.id}')" ondragend="finalizarArrasteTarefa(event)"
        onclick="abrirTelaGerenciamento('${cliente.id}', '${tarefa.id}')">
-    <div class="min-w-0">
-      <div class="break-words">
-        <span class="font-mono text-[10px] bg-zinc-100 border border-zinc-200 px-1.5 py-0.5 rounded font-bold text-zinc-700 mr-1">${tarefa.code || ''}</span>
-        <h4 class="font-bold text-zinc-900 text-sm leading-snug inline ${
-          chaveColuna === 'concluida' ? 'line-through text-zinc-500' : ''
-        }">${escaparAtributo(tarefa.text)}</h4>
+    <div class="kb-card-top">
+      <div class="kb-card-idline">
+        <span class="kb-code">${escaparAtributo(tarefa.code || '')}</span>
+        <h4 class="kb-card-title ${chaveColuna === 'concluida' ? 'kb-card-title-done' : ''}">${escaparAtributo(tarefa.text)}</h4>
       </div>
+      ${htmlGatilhoMenu('tarefa', cliente.id, tarefa.id, temAlerta)}
     </div>
-    ${
-      badgeUrgente || (atrasada && !cliente.isUrgent)
-        ? `<div class="flex flex-wrap items-center gap-1">${badgeUrgente}${
-            atrasada && !cliente.isUrgent
-              ? '<span class="kb-chip bg-rose-100 text-rose-800 border-rose-300"><i class="fa-solid fa-triangle-exclamation"></i> Atrasada</span>'
-              : ''
-          }</div>`
-        : ''
-    }
-    <p class="text-xs text-zinc-600 truncate"><i class="fa-solid ${
-      tipo === 'interno' ? 'fa-gears' : 'fa-user'
-    } mr-1 text-zinc-400"></i><strong><span class="font-mono text-[10px] text-zinc-500 mr-1">${
-    cliente.code || ''
-  }</span>${escaparAtributo(cliente.name)}</strong>${cliente.building ? ' · ' + escaparAtributo(cliente.building) : ''}</p>
-    ${tarefa.note ? `<p class="kb-card-note text-xs text-zinc-500 italic line-clamp-2">${escaparAtributo(tarefa.note)}</p>` : ''}
-    <div class="flex flex-wrap gap-1.5">${htmlBadgeTipoTarefa(tarefa)}${chipData}${badgePai}${badgeDivergencia}</div>
-    <div class="pt-2 border-t border-zinc-100 space-y-2">
-      <div class="kb-dates">${htmlDatasDoCartao(tarefa, 'tarefa')}</div>
-      <div class="flex items-center justify-between gap-2 pt-1.5 border-t border-dashed border-zinc-200">
-        <div class="flex items-center gap-1">${botaoDatas}${botaoNota}${botaoEstoque}</div>
-        <div class="flex items-center gap-1 flex-wrap justify-end">${botaoConcluirInstalacao}${botaoAvancar}</div>
-      </div>
-      ${htmlAcoesMoveis('tarefa', cliente.id, tarefa.id)}
+    <p class="kb-card-local"><i class="fa-solid fa-location-dot"></i>${escaparAtributo(
+      cliente.building || cliente.address || 'Local não informado'
+    )}</p>
+    <div class="kb-card-statusline">
+      ${htmlChipEstadoFace(tarefa, chaveColuna, 'tarefa')}
+      ${urgenteProprio || urgenteHerdada ? htmlSeloUrgenciaFace() : jaFoiUrgente ? '<span class="kb-seal-urgent kb-seal-done"><i class="fa-solid fa-check"></i> Era urgente</span>' : ''}
     </div>
+    ${htmlProgressoFace(cliente)}
   </div>`;
 }
 
@@ -437,33 +563,23 @@ function construirCartaoResumoInstalacao(cliente, chaveColuna) {
     : '';
 
   return `
-  <div id="kb-card-c-${cliente.id}" class="kb-card kb-card-registro kb-card-resumo${concluida ? ' kb-card-concluida' : ''} border-l-4 border-l-zinc-300"
+  <div id="kb-card-c-${cliente.id}" class="kb-card kb-card-registro kb-card-resumo kb-card-limpo${concluida ? ' kb-card-concluida' : ''} border-l-4 border-l-zinc-300"
        onclick="abrirTelaGerenciamento('${cliente.id}')">
-    <div class="min-w-0">
-      <div class="break-words">
-        <span class="font-mono text-[10px] bg-zinc-100 border border-zinc-200 px-1.5 py-0.5 rounded font-bold text-zinc-700 mr-1">${escaparAtributo(
-          cliente.code || ''
-        )}</span>
-        <h4 class="font-bold text-zinc-900 text-sm leading-snug inline">${escaparAtributo(cliente.name || 'Cadastro')}</h4>
+    <div class="kb-card-top">
+      <div class="kb-card-idline">
+        <span class="kb-code">${escaparAtributo(cliente.code || '')}</span>
+        <h4 class="kb-card-title">${escaparAtributo(cliente.name || 'Cadastro')}</h4>
       </div>
-      <div class="pt-1 flex flex-wrap gap-1">
-        <span class="kb-chip kb-resumo-chip bg-zinc-50 text-zinc-600 border-zinc-300" title="Cadastro sem tarefas: aparece pelo resumo da instalação"><i class="fa-regular fa-circle-dot"></i> ${
-          semTarefas ? 'cadastro sem tarefas' : 'tarefas ocultas pelo filtro'
-        }</span>
-        <span class="kb-chip bg-white text-zinc-600 border-zinc-300"><i class="fa-solid fa-house-chimney"></i> ${escaparAtributo(
-          rotuloStatus
-        )}</span>
-      </div>
+      ${htmlGatilhoMenu('registro', cliente.id, '', false)}
     </div>
-    <p class="text-xs text-zinc-500 truncate"><i class="fa-solid fa-location-dot mr-1 text-zinc-400"></i>${escaparAtributo(
+    <p class="kb-card-local"><i class="fa-solid fa-location-dot"></i>${escaparAtributo(
       cliente.building || cliente.address || 'Local não informado'
     )}</p>
-    <div class="flex flex-wrap gap-1.5">${chipData}</div>
-    <div class="flex items-center justify-between gap-2 pt-1.5 border-t border-dashed border-zinc-200">
-      <div class="flex items-center gap-1">${botaoGerenciar}</div>
-      <div class="flex items-center gap-1 flex-wrap justify-end">${botaoNovaTarefa}${botaoReabrir}</div>
+    <div class="kb-card-statusline">
+      ${htmlChipEstadoFace(cliente, chaveColuna, 'registro')}
+      <span class="kb-mini-note">${semTarefas ? 'sem tarefas' : 'tarefas ocultas pelo filtro'}</span>
     </div>
-    ${htmlAcoesMoveis('registro', cliente.id, '')}
+    ${htmlProgressoFace(cliente)}
   </div>`;
 }
 
@@ -562,6 +678,8 @@ function htmlBotaoDeEstoque(clienteId, tarefaId) {
     htmlAcoesMoveis,
     htmlBotaoDeNota,
     htmlContadoresTarefas,
+    abrirMenuCartao,
+    fecharMenuCartao,
     htmlDatasDoCartao,
     htmlSeloPrioridade,
     htmlTarefasFilhas,

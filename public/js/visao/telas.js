@@ -53,8 +53,22 @@ function alternarAba(idAba) {
 
   const barraNavegacao = document.getElementById('main-navbar');
   if (barraNavegacao) {
-    barraNavegacao.style.display = idAba === 'manage' ? 'none' : 'block';
+    /* '' devolve o controle ao CSS: no mobile a navegação superior é oculta
+       e a barra inferior assume; no desktop a barra volta a ser exibida. */
+    barraNavegacao.style.display = idAba === 'manage' ? 'none' : '';
   }
+
+  /* Barra inferior do celular: espelha a aba ativa. "Movimentos" acende
+     Estoque, porque no mobile ele vive dentro dessa aba. */
+  const abaDaBarra = idAba === 'stockmov' ? 'stock' : idAba;
+  document.querySelectorAll('#mobile-bottom-nav .mbn-item').forEach(botao => {
+    const ativa = botao.getAttribute('data-aba') === abaDaBarra;
+    botao.classList.toggle('mbn-ativo', ativa);
+    if (ativa) botao.setAttribute('aria-current', 'page');
+    else botao.removeAttribute('aria-current');
+  });
+  document.body.classList.toggle('aba-manage-ativa', idAba === 'manage');
+  document.body.classList.toggle('aba-table-ativa', idAba === 'table');
 
   if (idAba === 'stock') {
     garantirIframeEstoque();
@@ -168,11 +182,20 @@ function renderizarEstatisticasEGraficos() {
   definirBarra('andamento');
   definirBarra('agendada');
   definirBarra('ociosa');
+
+  /* Resumo textual da distribuição (cabeçalho recolhível) */
+  const resumoDistribuicao = document.getElementById('distribuicao-resumo');
+  if (resumoDistribuicao) {
+    resumoDistribuicao.textContent = totalAtivo
+      ? `${contagens.concluida} concl. · ${contagens.andamento} andam. · ${contagens.agendada} agend. · ${contagens.ociosa} a agendar`
+      : 'sem registros ativos';
+  }
 }
 
 function renderizarTabela() {
   const corpoTabela = document.getElementById('client-table-body');
   if (!corpoTabela) return;
+  try { atualizarContadorFiltros(); } catch (_) {}
   const termoBusca = (document.getElementById('search-input').value || '').toLowerCase().trim();
   const filtroTarefaSelecionado = document.getElementById('filter-task-type').value;
   corpoTabela.innerHTML = '';
@@ -363,6 +386,8 @@ function preencherOpcoesFiltroTarefasPendentes() {
 const CHAVES_DE_STATUS = ['all', 'ociosa', 'agendada', 'andamento', 'concluida', 'cancelada'];
 
 function marcarChipDeStatus(status) {
+  const seletorMobile = document.getElementById('filter-status-mobile');
+  if (seletorMobile) seletorMobile.value = status;
   CHAVES_DE_STATUS.forEach(chave => {
     const botao = document.getElementById('btn-filter-' + chave);
     if (!botao) return;
@@ -385,6 +410,55 @@ function definirFiltroStatus(status) {
   marcarChipDeStatus(status);
   marcarBotaoPendentes(false);
   renderizarTudo();
+}
+
+/* ===== Filtros da Lista: painel recolhível com contador =====
+   Desktop: painel sempre aberto (CSS). Mobile: folha inferior aberta pelo
+   botão "Filtros". Nenhum filtro foi removido — apenas agrupado. */
+function alternarPainelFiltros(forcarAbertura) {
+  const painel = document.getElementById('filtros-painel');
+  const botao = document.getElementById('btn-toggle-filtros');
+  if (!painel) return;
+  const abrir = typeof forcarAbertura === 'boolean' ? forcarAbertura : !painel.classList.contains('aberto');
+  /* Estado de sessão: sobrevive a re-renderizações e à troca de aba. */
+  estado.filtrosPainelAberto = abrir;
+  painel.classList.toggle('aberto', abrir);
+  document.body.classList.toggle('filtros-mobile-abertos', abrir);
+  if (botao) botao.setAttribute('aria-expanded', String(abrir));
+  if (abrir) atualizarContadorFiltros();
+}
+
+/* Reaplica o estado salvo após qualquer re-render (nunca abre sozinho). */
+function sincronizarPainelFiltros() {
+  if (typeof estado.filtrosPainelAberto !== 'boolean') return;
+  const painel = document.getElementById('filtros-painel');
+  const botao = document.getElementById('btn-toggle-filtros');
+  if (!painel) return;
+  painel.classList.toggle('aberto', estado.filtrosPainelAberto);
+  document.body.classList.toggle('filtros-mobile-abertos', estado.filtrosPainelAberto);
+  if (botao) botao.setAttribute('aria-expanded', String(estado.filtrosPainelAberto));
+}
+
+function contarFiltrosAtivos() {
+  let total = 0;
+  if ((estado.filtroStatusAtual || 'all') !== 'all') total += 1;
+  if (estado.filtrarApenasTarefasPendentes) total += 1;
+  const tipo = document.getElementById('filter-task-type');
+  if (tipo && tipo.value && tipo.value !== 'all') total += 1;
+  const busca = document.getElementById('search-input');
+  if (busca && busca.value.trim()) total += 1;
+  return total;
+}
+
+function atualizarContadorFiltros() {
+  const total = contarFiltrosAtivos();
+  const selo = document.getElementById('filtros-ativos-badge');
+  if (selo) {
+    selo.textContent = total;
+    selo.hidden = total === 0;
+  }
+  const botao = document.getElementById('btn-toggle-filtros');
+  if (botao) botao.classList.toggle('tem-filtros', total > 0);
 }
 
 function alternarFiltroPendentes() {
@@ -611,6 +685,7 @@ function limparAutofillBuscaKanban() {
 }
 
 function renderizarTudo() {
+  try { sincronizarPainelFiltros(); } catch (_) {}
   /* Cada área é renderizada de forma independente. Se uma falhar, o erro vai
      para o console identificando a área e as outras continuam funcionando —
      antes, uma exceção no Kanban deixava Gantt, tabela e cronograma vazios. */
@@ -636,6 +711,10 @@ function renderizarTudo() {
     abrirModalTarefasPendentes,
     alternarAba,
     alternarAbaEFiltrar,
+    alternarPainelFiltros,
+    sincronizarPainelFiltros,
+    atualizarContadorFiltros,
+    contarFiltrosAtivos,
     alternarMenuMobile,
     fecharMenuMobile,
     alternarCaixaFinanceiraPrivada,
