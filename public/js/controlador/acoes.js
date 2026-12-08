@@ -28,24 +28,59 @@ const Controlador = (() => {
   } = Visao;
   const estado = Estado;
 
+/* Chaves do módulo de estoque (mesma origem, mesmo localStorage). */
+const CHAVE_ESTOQUE = 'estoque_materiais_wallbox_db';
+const CHAVE_ESTOQUE_SEGURANCA = 'estoque_materiais_wallbox_db_seguranca';
+
+/* Lê o banco do estoque para incluir no backup completo. Retorna null quando
+   o módulo nunca foi usado neste navegador ou o conteúdo está ilegível. */
+function lerEstoqueParaBackup() {
+  try {
+    const bruto = gerenciadorArmazenamento.obterItem(CHAVE_ESTOQUE);
+    if (!bruto) return null;
+    const dados = JSON.parse(bruto);
+    if (!dados || typeof dados !== 'object' || !Array.isArray(dados.materiais)) return null;
+    return dados;
+  } catch (erro) {
+    console.warn('Não foi possível ler o estoque para o backup:', erro);
+    return null;
+  }
+}
+
+/* Backup COMPLETO: cadastros (obras) + estoque (materiais, movimentações,
+   fornecedores, preços, cotação). O formato antigo (só `data`) continua
+   aceito na importação, para não invalidar backups anteriores. */
 function exportarDadosJSON() {
+  const estoque = lerEstoqueParaBackup();
   const pacote = {
     app: 'quadro-controle-obras',
     schemaVersion: VERSAO_DOS_DADOS,
     exportedAt: new Date().toISOString(),
     count: estado.dadosClientes.length,
-    data: estado.dadosClientes
+    data: estado.dadosClientes,
+    modulos: estoque ? ['obras', 'estoque'] : ['obras'],
+    estoque,
+    resumo: {
+      cadastros: estado.dadosClientes.length,
+      tarefas: estado.dadosClientes.reduce((soma, c) => soma + (Array.isArray(c.tasks) ? c.tasks.length : 0), 0),
+      materiais: estoque ? estoque.materiais.length : 0,
+      movimentacoes: estoque && Array.isArray(estoque.movimentacoes) ? estoque.movimentacoes.length : 0
+    }
   };
   const blob = new Blob([JSON.stringify(pacote, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const linkDownload = document.createElement('a');
   linkDownload.href = url;
-  linkDownload.download = 'backup_obras_' + obterDataHojeISO() + '.json';
+  linkDownload.download = 'backup_completo_' + obterDataHojeISO() + '.json';
   document.body.appendChild(linkDownload);
   linkDownload.click();
   document.body.removeChild(linkDownload);
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  exibirAviso('Backup exportado com sucesso!');
+  exibirAviso(
+    estoque
+      ? `Backup completo exportado: ${pacote.resumo.cadastros} cadastro(s) e ${pacote.resumo.materiais} material(is) de estoque.`
+      : `Backup de cadastros exportado (${pacote.resumo.cadastros}). O módulo de estoque ainda não tem dados neste navegador.`
+  );
 }
 
 function importarDadosJSON(evento) {
@@ -87,7 +122,35 @@ function importarDadosJSON(evento) {
       salvarEstado();
       preencherOpcoesFiltroTarefasPendentes();
       renderizarTudo();
-      exibirAviso(`Backup importado: ${importados.length} registro(s) salvos no navegador!`);
+
+      /* Backup completo: restaura também o estoque, se o arquivo trouxer. */
+      let estoqueRestaurado = 0;
+      const estoque = dadosAnalisados && !Array.isArray(dadosAnalisados) ? dadosAnalisados.estoque : null;
+      if (estoque && typeof estoque === 'object' && Array.isArray(estoque.materiais)) {
+        const movimentos = Array.isArray(estoque.movimentacoes) ? estoque.movimentacoes.length : 0;
+        if (
+          confirm(
+            `O arquivo também contém o estoque:\n\n• ${estoque.materiais.length} material(is)\n• ${movimentos} movimentação(ões)\n\nRestaurar o estoque também? Os dados atuais de estoque serão substituídos (uma cópia de segurança fica salva no navegador).`
+          )
+        ) {
+          try {
+            const atual = gerenciadorArmazenamento.obterItem(CHAVE_ESTOQUE);
+            if (atual) gerenciadorArmazenamento.salvarItem(CHAVE_ESTOQUE_SEGURANCA, atual);
+            gerenciadorArmazenamento.salvarItem(CHAVE_ESTOQUE, JSON.stringify(estoque));
+            estoqueRestaurado = estoque.materiais.length;
+          } catch (erro) {
+            console.error('Erro ao restaurar o estoque:', erro);
+            alert('Os cadastros foram importados, mas não foi possível restaurar o estoque: ' + (erro && erro.message ? erro.message : ''));
+          }
+        }
+      }
+
+      exibirAviso(
+        `Backup importado: ${importados.length} registro(s)` +
+          (estoqueRestaurado ? ` e ${estoqueRestaurado} material(is) de estoque` : '') +
+          ' salvos no navegador!' +
+          (estoqueRestaurado ? ' Recarregue a aba Estoque para ver os dados restaurados.' : '')
+      );
       entrada.value = '';
     } catch (erro) {
       console.error('Erro ao importar JSON:', erro);

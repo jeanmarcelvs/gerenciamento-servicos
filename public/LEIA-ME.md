@@ -412,3 +412,17 @@ preservada: `work/teste_kanban_gantt.js` (35 verificações) continua passando.
   por cadastro”**, sem duplicar o mesmo cliente quando há mais de um endereço.
 - O detalhamento continua exibindo local/endereço dentro de cada cadastro, e o
   filtro “Local / edifício / bairro / CEP” segue disponível.
+
+---
+
+## 11. Backup completo (obras + estoque)
+
+- O botão de backup do cabeçalho agora gera **`backup_completo_AAAA-MM-DD.json`**
+  com os cadastros/tarefas **e** o banco do estoque (materiais, movimentações,
+  fornecedores, preços, códigos e cotação).
+- O formato antigo (só cadastros) continua aceito na importação.
+- Ao importar um backup completo, o app pergunta se o estoque também deve ser
+  restaurado; antes de substituir, guarda uma cópia em
+  `estoque_materiais_wallbox_db_seguranca`.
+- O resumo no arquivo (`resumo`) informa cadastros, tarefas, materiais e
+  movimentações exportados.
