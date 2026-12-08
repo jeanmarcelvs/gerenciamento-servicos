@@ -1,0 +1,252 @@
+/* Estilos do selo e da conferência de sincronização D1.
+   Duplicado em estilos.css (que é o CSS global do Quadro) para o módulo de
+   estoque, que abre sozinho em /estoque/ e não carrega o CSS do Quadro. */
+
+/* =====================================================================
+ * 12. Sincronização D1 — selo no cabeçalho e tela de conferência
+ * ---------------------------------------------------------------------
+ * O selo reflete o estado da fila (sincronizado, sincronizando, pendente,
+ * offline ou não autorizado). A tela de conferência compara cache × D1.
+ * ===================================================================== */
+.sync-badge {
+  gap: .45rem;
+  white-space: nowrap;
+}
+.sync-badge .sync-dot {
+  width: .5rem;
+  height: .5rem;
+  border-radius: 9999px;
+  background: #a1a1aa; /* zinc-400 */
+  flex: 0 0 auto;
+  box-shadow: 0 0 0 2px rgba(161, 161, 170, .18);
+}
+.sync-badge-label {
+  font-size: .75rem;
+  font-weight: 600;
+  letter-spacing: .01em;
+}
+.sync-badge.sync-ok .sync-dot { background: #059669; box-shadow: 0 0 0 2px rgba(5, 150, 105, .18); }
+.sync-badge.sync-ok .sync-badge-label { color: #047857; }
+.sync-badge.sync-ativo .sync-dot { background: #d97706; animation: sync-pulso 1.2s ease-in-out infinite; }
+.sync-badge.sync-ativo .sync-badge-label { color: #b45309; }
+.sync-badge.sync-pendente .sync-dot { background: #d97706; box-shadow: 0 0 0 2px rgba(217, 119, 6, .18); }
+.sync-badge.sync-pendente .sync-badge-label { color: #b45309; }
+.sync-badge.sync-erro .sync-dot { background: #dc2626; box-shadow: 0 0 0 2px rgba(220, 38, 38, .18); }
+.sync-badge.sync-erro .sync-badge-label { color: #b91c1c; }
+.sync-badge.sync-neutro .sync-badge-label { color: #52525b; }
+
+@keyframes sync-pulso {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: .45; transform: scale(.8); }
+}
+
+/* Selo flutuante (módulo de estoque aberto sozinho, sem o cabeçalho do Quadro) */
+.sync-badge.sync-flutuante {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 60;
+  display: inline-flex;
+  align-items: center;
+  padding: .5rem .75rem;
+  background: #fff;
+  border: 1px solid #e4e4e7;
+  border-radius: .75rem;
+  box-shadow: 0 8px 24px rgba(9, 9, 11, .12);
+  cursor: pointer;
+}
+
+/* --- Modal --- */
+.sync-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 2.5rem 1rem;
+  background: rgba(9, 9, 11, .45);
+  overflow-y: auto;
+}
+.sync-modal-overlay.hidden { display: none; }
+body.sync-modal-aberto { overflow: hidden; }
+
+.sync-modal {
+  width: 100%;
+  max-width: 64rem;
+  background: #fff;
+  border-radius: 1rem;
+  border: 1px solid #e4e4e7;
+  box-shadow: 0 24px 64px rgba(9, 9, 11, .25);
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 5rem);
+}
+.sync-modal-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.1rem 1.25rem;
+  border-bottom: 1px solid #e4e4e7;
+}
+.sync-modal-header h3 {
+  margin: 0;
+  font-size: .95rem;
+  font-weight: 700;
+  color: #18181b;
+}
+.sync-modal-header h3 i { color: #71717a; margin-right: .4rem; }
+.sync-modal-sub {
+  margin: .25rem 0 0;
+  font-size: .75rem;
+  color: #71717a;
+}
+.sync-modal-close {
+  border: 0;
+  background: transparent;
+  font-size: 1.5rem;
+  line-height: 1;
+  color: #a1a1aa;
+  cursor: pointer;
+  padding: .1rem .35rem;
+  border-radius: .375rem;
+}
+.sync-modal-close:hover { color: #18181b; background: #f4f4f5; }
+.sync-modal-body {
+  padding: 1rem 1.25rem;
+  overflow-y: auto;
+}
+.sync-modal-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .75rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: .9rem 1.25rem;
+  border-top: 1px solid #e4e4e7;
+  background: #fafafa;
+  border-radius: 0 0 1rem 1rem;
+}
+.sync-modal-acoes { display: flex; flex-wrap: wrap; gap: .5rem; }
+
+.sync-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  padding: .5rem .8rem;
+  font-size: .75rem;
+  font-weight: 600;
+  border-radius: .5rem;
+  border: 1px solid #d4d4d8;
+  background: #fff;
+  color: #3f3f46;
+  cursor: pointer;
+  transition: background .15s, border-color .15s, color .15s;
+}
+.sync-btn:hover:not(:disabled) { background: #f4f4f5; border-color: #a1a1aa; }
+.sync-btn:disabled { opacity: .5; cursor: not-allowed; }
+.sync-btn-primario { background: #18181b; border-color: #18181b; color: #fff; }
+.sync-btn-primario:hover:not(:disabled) { background: #27272a; border-color: #27272a; }
+.sync-btn-perigo { color: #b91c1c; border-color: #fecaca; background: #fff5f5; }
+.sync-btn-perigo:hover:not(:disabled) { background: #fee2e2; border-color: #fca5a5; }
+
+.sync-resumo {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .65rem;
+  margin-bottom: .9rem;
+}
+.sync-resumo-item {
+  border: 1px solid #e4e4e7;
+  border-radius: .625rem;
+  padding: .55rem .7rem;
+  background: #fafafa;
+  display: flex;
+  flex-direction: column;
+  gap: .15rem;
+}
+.sync-resumo-rotulo {
+  font-size: .625rem;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: #a1a1aa;
+}
+.sync-resumo-item strong { font-size: .8rem; color: #27272a; }
+.sync-txt-pendente { color: #b45309 !important; }
+
+.sync-aviso {
+  font-size: .75rem;
+  border-radius: .5rem;
+  padding: .55rem .7rem;
+  margin-bottom: .75rem;
+  border: 1px solid transparent;
+}
+.sync-aviso i { margin-right: .3rem; }
+.sync-aviso-pendente { background: #fffbeb; border-color: #fde68a; color: #92400e; }
+.sync-aviso-erro { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
+.sync-aviso-info { background: #eff6ff; border-color: #bfdbfe; color: #1e40af; }
+.sync-aviso-ok { background: #ecfdf5; border-color: #a7f3d0; color: #065f46; }
+
+.sync-tabela-wrap {
+  overflow-x: auto;
+  border: 1px solid #e4e4e7;
+  border-radius: .625rem;
+}
+.sync-tabela {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: .7rem;
+  min-width: 44rem;
+}
+.sync-tabela thead th {
+  background: #f4f4f5;
+  color: #52525b;
+  font-weight: 700;
+  text-align: left;
+  padding: .5rem .55rem;
+  border-bottom: 1px solid #e4e4e7;
+  white-space: nowrap;
+}
+.sync-tabela td {
+  padding: .5rem .55rem;
+  border-bottom: 1px solid #f4f4f5;
+  vertical-align: top;
+  color: #3f3f46;
+}
+.sync-tabela tbody tr:last-child td { border-bottom: 0; }
+.sync-tabela tbody tr.sync-linha-divergente { background: #fffdf5; }
+.sync-col-nome { font-weight: 600; color: #18181b; white-space: nowrap; }
+.sync-col-num { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.sync-tabela code {
+  font-size: .65rem;
+  background: #f4f4f5;
+  border: 1px solid #e4e4e7;
+  border-radius: .25rem;
+  padding: 0 .2rem;
+  word-break: break-all;
+}
+.sync-vazio { color: #a1a1aa; }
+.sync-mais { color: #a1a1aa; font-size: .65rem; }
+.sync-legenda, .sync-gerado {
+  font-size: .68rem;
+  color: #71717a;
+  margin: .5rem 0 0;
+}
+.sync-carregando {
+  padding: 2rem 1rem;
+  text-align: center;
+  font-size: .8rem;
+  color: #71717a;
+}
+.sync-carregando i { margin-right: .4rem; }
+
+@media (max-width: 640px) {
+  .sync-modal-overlay { padding: .75rem; }
+  .sync-modal { max-height: calc(100vh - 1.5rem); }
+  .sync-resumo { grid-template-columns: 1fr; }
+  .sync-modal-footer { flex-direction: column; align-items: stretch; }
+  .sync-modal-acoes { flex-direction: column; }
+  .sync-btn { justify-content: center; }
+}

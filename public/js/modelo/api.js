@@ -30,12 +30,14 @@
     return erro;
   }
 
-  /** fetch com timeout, JSON e tratamento de erro padronizado. */
+  /** fetch com timeout, JSON e tratamento de erro padronizado.
+   *  `opcoes.timeoutMs` permite um limite diferente (ex.: bootstrap curto). */
   async function requisicao(caminho, opcoes) {
     const opts = opcoes || {};
+    const limite = Number(opts.timeoutMs) > 0 ? Number(opts.timeoutMs) : TIMEOUT;
     const controlador = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const timer = controlador
-      ? setTimeout(function () { controlador.abort(); }, TIMEOUT)
+      ? setTimeout(function () { controlador.abort(); }, limite)
       : null;
 
     const cabecalhos = Object.assign(
@@ -59,7 +61,7 @@
       });
     } catch (erro) {
       if (erro && erro.name === 'AbortError') {
-        throw ApiError('A requisição demorou mais de ' + Math.round(TIMEOUT / 1000) + 's. Verifique a conexão e tente novamente.', 0);
+        throw ApiError('A requisição demorou mais de ' + Math.round(limite / 1000) + 's. Verifique a conexão e tente novamente.', 0);
       }
       throw ApiError('Não foi possível conectar à API. Verifique se o Worker está no ar.', 0);
     } finally {
@@ -104,14 +106,20 @@
       timeoutMs: TIMEOUT
     },
 
+    /** Acesso genérico (usado pela camada de sincronização). */
+    requisicao: function (caminho, opcoes) {
+      return requisicao(caminho, opcoes);
+    },
+
     /** GET /api/health */
     async health() {
       return requisicao('/health');
     },
 
-    /** GET /api/bootstrap completo: { clientes, estoque, meta }. */
-    async carregarTudo() {
-      const resposta = await requisicao('/bootstrap');
+    /** GET /api/bootstrap completo: { clientes, estoque, meta }.
+     *  `opcoes.timeoutMs` permite o timeout curto da abertura do app. */
+    async carregarTudo(opcoes) {
+      const resposta = await requisicao('/bootstrap', { timeoutMs: opcoes && opcoes.timeoutMs });
       return {
         clientes: (resposta && resposta.clientes) || [],
         estoque: (resposta && resposta.estoque) || null,
@@ -246,6 +254,17 @@
         return requisicao('/estoque/categorias', { method: 'POST', body: { nome: nome } });
       },
 
+      async atualizarCategoria(nome, novoNome) {
+        return requisicao('/estoque/categorias/' + encodeURIComponent(nome), {
+          method: 'PUT',
+          body: { nome: novoNome }
+        });
+      },
+
+      async removerCategoria(nome) {
+        return requisicao('/estoque/categorias/' + encodeURIComponent(nome), { method: 'DELETE' });
+      },
+
       async listarUnidades() {
         const resposta = await requisicao('/estoque/unidades');
         return (resposta && resposta.unidades) || [];
@@ -253,6 +272,17 @@
 
       async criarUnidade(sigla, nome) {
         return requisicao('/estoque/unidades', { method: 'POST', body: { sigla: sigla, nome: nome } });
+      },
+
+      async atualizarUnidade(sigla, novaSigla, nome) {
+        return requisicao('/estoque/unidades/' + encodeURIComponent(sigla), {
+          method: 'PUT',
+          body: { sigla: novaSigla, nome: nome }
+        });
+      },
+
+      async removerUnidade(sigla) {
+        return requisicao('/estoque/unidades/' + encodeURIComponent(sigla), { method: 'DELETE' });
       }
     }
   };

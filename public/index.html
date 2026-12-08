@@ -50,6 +50,12 @@
       </div>
 
       <div class="flex items-center flex-wrap gap-2">
+        <!-- Selo de sincronização D1 (clique abre a conferência de divergências) -->
+        <button id="sync-badge" type="button" class="btn btn-tonal sync-badge" title="Sincronização D1">
+          <span class="sync-dot"></span>
+          <span class="sync-badge-label">D1</span>
+        </button>
+
         <!-- Campo Reservado/Privado de Faturamento (Restrito) -->
         <div class="relative">
           <button onclick="alternarCaixaFinanceiraPrivada()" class="btn btn-tonal" title="Exibir Valor a Receber Privado">
@@ -367,6 +373,14 @@
        Não use defer/async. A aplicação é inicializada em aplicacao.js.
        =================================================================== -->
 
+  <!-- Fonte de dados: configuração e cliente da API (inertes quando backend = localStorage) -->
+  <script src="js/modelo/config.js"></script>
+  <script src="js/modelo/api.js"></script>
+
+  <!-- Sincronização D1: fila durável, diff e bootstrap. Antes do estoque/db.js,
+       que consulta Sincronizacao ao salvar e ao inicializar. -->
+  <script src="js/modelo/sincronizacao.js"></script>
+
   <!-- Módulo de Estoque: base inicial + mesma camada de dados usada pelo iframe.
        Carregado no escopo do Quadro apenas para a ponte de movimentações. -->
   <script src="estoque/data/estoque_inicial.js"></script>
@@ -387,6 +401,7 @@
   <script src="js/visao/estoque.js"></script>
   <script src="js/visao/dialogos.js"></script>
   <script src="js/visao/faturamento.js"></script>
+  <script src="js/visao/sincronizacao.js"></script>
 
   <!-- Controlador (ações e inicialização) -->
   <script src="js/controlador/quadro.js"></script>

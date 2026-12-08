@@ -1,12 +1,13 @@
 # Deploy no Cloudflare — Gestão de Obras & Instalações + Estoque
 
 Este repositório publica o app **exatamente como ele é hoje** (HTML/CSS/JS puro, sem build)
-no Cloudflare Workers com **Static Assets**, e já deixa pronta a **API + banco D1** para
-substituir o `localStorage` quando você quiser.
+no Cloudflare Workers com **Static Assets**, e já deixa pronta a **API + banco D1**.
 
-> **Importante:** nada muda no comportamento atual. O app sobe usando `localStorage`
-> por padrão. A API e o banco ficam disponíveis, mas só passam a ser usados depois que
-> você trocar a flag em `public/js/modelo/config.js` (seção 9).
+> **Importante:** a persistência já foi virada para o **D1**. O `localStorage`
+> continua sendo a store síncrona da UI e a cópia de emergência, enquanto a API é a
+> fonte da verdade (bootstrap na abertura + gravação por diff com fila durável).
+> Para voltar ao comportamento antigo, basta trocar a flag em
+> `public/js/modelo/config.js` (seção 10.5). Detalhes na seção 10.
 
 ---
 
@@ -49,16 +50,18 @@ src/
   api/importar.js                importação do backup do navegador
 public/                          CÓPIA FIEL do app atual (não altere a lógica)
   index.html, css/, js/, estoque/, legado/
-  js/modelo/config.js            flag de backend (padrão: localStorage)
-  js/modelo/api.js               cliente REST do D1 (pronto, desligado)
+  js/modelo/config.js            flag de backend (padrão: d1)
+  js/modelo/api.js               cliente REST do D1
+  js/modelo/sincronizacao.js     fila durável, diff, bootstrap e conferência
+  js/visao/sincronizacao.js      selo do cabeçalho + modal de conferência
 scripts/
   exportar_localstorage.js       snippet para o console do navegador
   importar_para_d1.mjs           envia o backup para /api/importar
 ```
 
-`public/` é cópia byte a byte do app original; os únicos arquivos novos são
-`public/js/modelo/config.js` e `public/js/modelo/api.js`, que **não são carregados**
-pelo `index.html` atual.
+`public/` é a cópia canônica do app; `work/app/APP` (quando presente no pacote de
+trabalho) recebe os mesmos arquivos. Os arquivos de sincronização são carregados
+pelo `index.html` e pelo `estoque/index.html`.
 
 ---
 
@@ -239,46 +242,108 @@ curl https://SEU-WORKER.workers.dev/api/bootstrap
 
 ---
 
-## 10. Ligar o app ao D1 (quando decidir)
+## 10. Virada para o D1 (já implementada)
 
-Hoje `persistencia.js` lê e grava apenas no `localStorage`, de forma **síncrona**.
-A API é assíncrona, então a troca exige três ajustes pequenos e explícitos:
+O app está com `backend: 'd1'` em `public/js/modelo/config.js`. A arquitetura é
+**cache local síncrono + API assíncrona**:
 
-1. Em `public/js/modelo/config.js`, mude `backend: 'localstorage'` para `backend: 'd1'`.
-2. No `public/index.html`, depois de `js/modelo/persistencia.js`, acrescente:
-   ```html
-   <script src="js/modelo/config.js"></script>
-   <script src="js/modelo/api.js"></script>
-   ```
-3. No bootstrap do app (função que chama `Armazenamento.carregarDadosArmazenados()` na
-   inicialização, em `js/controlador/aplicacao.js`), carregue os dados antes de renderizar:
-   ```js
-   async function iniciarAplicacao() {
-     if (window.APP_CONFIG && window.APP_CONFIG.backend === 'd1') {
-       Estado.dadosClientes = await ApiD1.carregar();
-     } else {
-       const { lista } = Armazenamento.carregarDadosArmazenados();
-       Estado.dadosClientes = lista;
-     }
-     // ...restante da inicialização atual (normalização, renderização)...
-   }
-   ```
-   E, no ponto onde hoje se chama `Armazenamento.salvarEstado()`, use:
-   ```js
-   function persistir() {
-     if (window.APP_CONFIG && window.APP_CONFIG.backend === 'd1') {
-       ApiD1.salvar(Estado.dadosClientes); // assíncrono; erros ficam em .erros
-       return true;
-     }
-     return Armazenamento.salvarEstado();
-   }
-   ```
+| Camada | Papel |
+|---|---|
+| `localStorage` | Continua sendo a store síncrona que a UI lê/grava. É também a cópia de emergência. |
+| `GET /api/bootstrap` | Na abertura, popula o cache (timeout curto de 8 s). |
+| `js/modelo/sincronizacao.js` | Fila durável, diff por entidade, retry, bootstrap, status e conferência. |
+| `js/visao/sincronizacao.js` | Selo no cabeçalho + tela de conferência de divergências. |
 
-O `ApiD1` já entrega pronto: `carregar()`, `salvar(clientes)`, `remover(id)`,
-`estoque.carregar()`, `estoque.salvar(estoque)`, `importar(dados)`, `health()`, além de
-métodos por recurso do estoque. Todos com timeout e mensagens de erro em português.
+### 10.1 Como funciona a abertura
 
-Enquanto os passos 1–3 não forem feitos, `config.js` e `api.js` ficam inertes.
+1. Se houver fila pendente em `sync_d1_pendente_v1`, ela é **enviada primeiro**.
+   Se o envio falhar, o app **não** recarrega o D1 (não sobrescreve alteração local).
+2. `GET /api/bootstrap` (timeout curto). Sucesso → grava cadastros e estoque no
+   cache, atualiza `d1_ultimo_sync` e renderiza a partir do D1.
+3. Falha/offline → renderiza o cache e o selo mostra “Offline — usando cópia local”.
+   Se não houver cache nem D1, mantém o fluxo antigo (`estoque_inicial` etc.).
+4. Nada disso dispara nova sincronização: o bootstrap roda com a flag de suspensão
+   (`Sincronizacao.iniciarSessao()/finalizarSessao()`), que também evita loop quando
+   o cache é reescrito na normalização inicial.
+
+### 10.2 Como funciona a gravação (diff)
+
+`Armazenamento.salvarEstado()` e `EstoqueDB.salvar()` continuam **síncronos**: gravam
+no cache e apenas agendam a sincronização (debounce de 2 s). Depois disso:
+
+- **Cadastros**: compara o hash de cada cliente com o snapshot do último envio.
+  Novos/alterados → `PUT /api/clientes/:id`; removidos → `DELETE /api/clientes/:id`.
+  O PUT envia o cadastro completo (tarefas, histórico, observações), como a API espera.
+- **Estoque**: envia por `POST /api/importar` somente as coleções alteradas
+  (`materiais`, `movimentacoes` — só as novas, `fornecedores`, `precosFornecedor`,
+  `codigosFornecedor`, `categorias`, `unidades`, `cotacao`). Materiais/fornecedores
+  removidos → `DELETE` nos endpoints correspondentes. Movimentações nunca são apagadas.
+- Duas gravações seguidas do mesmo registro antes do envio viram **uma** operação
+  (coalescência por `tipo:id` e mescla das listas de estoque).
+
+A fila fica em `sync_d1_pendente_v1` como `[{tipo, entidade, id, colecao, payload,
+chave, tentativas}]` e sobrevive a recarregar a página. Ela é processada em série,
+com retry exponencial (4 tentativas por abertura; a operação nunca é descartada).
+
+### 10.3 Conflito e offline
+
+- **Conflito**: o D1 vence na abertura, mas **só depois** que a fila pendente esvazia.
+  Se a fila não puder ser enviada, o app continua no cache.
+- **Offline**: o app funciona 100% no cache, a fila cresce e o selo fica “Offline — N
+  pendente(s)”. O evento `online` e um vigia de 30 s retomam o envio automaticamente.
+- **401** (se `API_TOKEN` for ativado no Worker): o selo mostra “D1 — não autorizado”,
+  a fila é preservada e nenhum dado local é apagado. O front não guarda token.
+
+### 10.4 Selo e tela de conferência
+
+O botão no cabeçalho (ao lado de “Faturamento”) mostra o estado:
+“D1 sincronizado”, “Sincronizando…”, “D1 — N pendente(s)”, “Offline — …” ou
+“D1 — não autorizado”. O tooltip traz a última sincronização. **Clicar abre a
+conferência.**
+
+A tela compara o cache com um `GET /api/bootstrap` fresco e lista, por coleção
+(cadastros, tarefas, materiais, movimentações, fornecedores, preços, códigos,
+categorias, unidades e cotação): contagem local/D1, ids só no local, ids só no D1
+e ids com conteúdo diferente (hash). Ações:
+
+| Ação | Efeito |
+|---|---|
+| **Enviar diferenças locais para o D1** | Envia só os registros que existem/estão diferentes no cache. **Não apaga** nada no D1. Pede confirmação. |
+| **Baixar D1 para o cache** | Substitui o cache pelo D1. Antes, guarda `simple_electric_tasks_v3_safety`, `estoque_materiais_wallbox_db_seguranca` e `sync_d1_pendente_v1_seguranca`; a fila pendente é cancelada. Pede confirmação e recarrega a página. |
+| **Recarregar conferência** | Faz nova leitura do D1 sem alterar nada. |
+
+Nenhuma ação apaga dados sem confirmação. Falha de rede aparece como aviso na tela,
+nunca como `alert`.
+
+### 10.5 Como reverter para localStorage
+
+Em `public/js/modelo/config.js`, troque:
+
+```js
+backend: 'd1'
+```
+
+por:
+
+```js
+backend: 'localstorage'
+```
+
+Recarregue com `Ctrl + Shift + R`. Com a flag em `localstorage`, `sincronizacao.js`,
+`api.js` e a tela de conferência ficam inertes; o comportamento volta a ser
+exatamente o anterior (o selo aparece como “Local (sem D1)”). Não é preciso remover
+scripts nem limpar chaves. Se quiser descartar a fila antiga antes de voltar, abra a
+conferência e use “Baixar D1 para o cache”.
+
+### 10.6 Limitações conhecidas desta etapa
+
+- `estoque.exclusoes` e `estoque.importacoesNF` continuam **apenas no cache** (não têm
+  tabela no D1 nesta versão, como já registrado na seção 12).
+- A conferência compara conteúdo por hash; ela não faz merge campo a campo.
+- Os dois contextos (Quadro e iframe do Estoque) compartilham a mesma fila no
+  `localStorage`. As operações são idempotentes (PUT/upsert e DELETE), então uma
+  retomada duplicada não corrompe dados.
+- A API continua pública (seção 13).
 
 ---
 
@@ -496,3 +561,30 @@ O `wrangler deploy --dry-run` depende de rede e de uma sessão válida. Se ele f
 ambiente sem internet ou sem login, o `wrangler.jsonc` ainda pode ser validado pelo
 parse do JSONC (comentários são permitidos) e o Worker pelo `node --check`. Nesse caso,
 rode o dry-run na sua máquina antes do primeiro deploy real.
+
+---
+
+## 18. Validação específica da virada para o D1
+
+Executado neste pacote:
+
+- `node --check` em todos os `.js` alterados (`config.js`, `api.js`, `sincronizacao.js`,
+  `persistencia.js`, `aplicacao.js`, `visao/sincronizacao.js`, `estoque/js/db.js`) — OK.
+- Teste automatizado em Node com `fetch` simulado (`work/teste_sync.js`), **106/106
+  verificações**: bootstrap popula o cache; editar 1 cliente gera 1 PUT; excluir gera
+  DELETE; falha de rede mantém fila e cache; retry drena a fila; duas edições seguidas
+  geram 1 PUT; estoque envia só a movimentação nova e só o material alterado;
+  conferência detecta só-local, só-D1 e hash diferente; 401 preserva a fila; abertura
+  com fila pendente envia antes de recarregar o D1; “enviar diferenças” não apaga no D1;
+  “baixar D1” substitui o cache, limpa a fila e guarda cópias de segurança.
+- Smoke test da visão (`work/teste_view.js`, DOM mínimo): **9/9** — selo criado/atualizado,
+  modal abre, tabela renderiza ids só-local/só-D1, aviso de pendência e fechamento.
+- `diff -rq public work/app/APP` sem diferenças nos arquivos alterados (o pacote de
+  trabalho mantém as duas cópias espelhadas).
+
+**Não executado neste ambiente:** E2E com `wrangler dev` + Playwright/Chromium (não há
+`wrangler`, Chromium nem Playwright instalados aqui) e deploy real (exige login da
+conta). O teste de integração do Worker e do D1 remoto deve ser feito na máquina do
+usuário com `npm run dev` e um teste manual: abrir o app, editar um cadastro, aguardar
+o selo “D1 sincronizado”, recarregar e confirmar a persistência; abrir a conferência.
+

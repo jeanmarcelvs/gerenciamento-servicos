@@ -2,22 +2,26 @@
  * public/js/modelo/config.js
  * Configuração de fonte de dados do app
  * ---------------------------------------------------------------------
- * O app CONTINUA usando localStorage por padrão. Nada muda no comportamento
- * atual enquanto `backend` for 'localstorage'.
+ * `backend` é o interruptor da virada:
+ *   'd1'           → D1 é a fonte da verdade; localStorage vira cache e
+ *                    cópia de emergência (com fila de sincronização).
+ *   'localstorage' → comportamento antigo, idêntico ao de antes da virada.
  *
- * Para migrar para o Cloudflare D1 (quando a API estiver publicada):
- *   1. Troque o valor para 'd1'.
- *   2. Carregue este arquivo e `js/modelo/api.js` no index.html DEPOIS de
- *      js/modelo/persistencia.js.
- *   3. A inicialização do app precisa aguardar ApiD1.carregar() (é assíncrona)
- *      antes de renderizar. Isso exige uma pequena alteração no bootstrap
- *      (ver README-DEPLOY.md, seção "Ligar o app ao D1").
- *
- * Enquanto os passos 2 e 3 não forem feitos, mudar a flag não tem efeito.
+ * A API é pública (sem token no front). Se API_TOKEN for ativado no Worker,
+ * o app apenas mostra "não autorizado" no selo e preserva os dados locais.
  * ===================================================================== */
 window.APP_CONFIG = {
-  backend: 'localstorage',       // 'localstorage' (padrão) | 'd1'
+  backend: 'd1',                 // 'd1' (padrão) | 'localstorage'
   apiBase: '/api',               // base da API do Worker
   timeoutMs: 15000,              // tempo máximo de cada requisição
-  logRequisicoes: false          // true = registra chamadas no console
+  bootstrapTimeoutMs: 8000,      // timeout curto do /api/bootstrap na abertura
+  logRequisicoes: false,         // true = registra chamadas no console
+
+  /* Sincronização (só usada quando backend === 'd1') */
+  sync: {
+    debounceMs: 2000,            // agrupa gravações antes de enviar
+    maxTentativas: 4,            // tentativas por operação da fila
+    retryBaseMs: 600,            // espera = base * 2^(tentativa-1), com teto
+    retryMaxMs: 10000
+  }
 };

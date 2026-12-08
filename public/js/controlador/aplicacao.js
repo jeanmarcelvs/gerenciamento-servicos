@@ -41,26 +41,53 @@
   /* ------------------------------------------------------------------ */
   /* Inicialização                                                      */
   /* ------------------------------------------------------------------ */
-  function inicializarAplicacao() {
-    const { lista, origem } = carregarDadosArmazenados();
-    let versaoSalva = 0;
-    try {
-      versaoSalva = Number(gerenciadorArmazenamento.obterItem(Constantes.CHAVE_DA_VERSAO)) || 0;
-    } catch (_) {}
-
-    // Guarda cópia de segurança antes de migrar dados de uma versão anterior do esquema
-    if (origem === 'principal' && versaoSalva < Constantes.VERSAO_DOS_DADOS && lista.length > 0) {
-      gerenciadorArmazenamento.salvarItem(Constantes.CHAVE_DE_SEGURANCA, JSON.stringify(lista));
+  async function inicializarAplicacao() {
+    /* Virada para o D1: aguarda o bootstrap (timeout curto) antes do primeiro
+       render. Todo o resto continua lendo o localStorage de forma síncrona. */
+    const sincronizacaoAtiva = !!(window.Sincronizacao && window.Sincronizacao.ativo());
+    let resultadoBootstrap = null;
+    if (sincronizacaoAtiva) {
+      window.Sincronizacao.iniciarSessao();
+      try {
+        resultadoBootstrap = await window.Sincronizacao.bootstrap();
+      } catch (erro) {
+        console.warn('Falha no bootstrap do D1; seguindo com o cache local:', erro);
+      }
     }
 
-    Estado.dadosClientes = sanearListaRegistros(lista);
-    atribuirCodigosMinimalistas();
-    salvarEstado();
-    preencherOpcoesFiltroTarefasPendentes();
-    renderizarTudo();
-    limparAutofillBuscaKanban();
-    // Alguns gerenciadores de senha preenchem depois do load; reforça a limpeza.
-    setTimeout(limparAutofillBuscaKanban, 250);
+    try {
+      const { lista, origem } = carregarDadosArmazenados();
+      let versaoSalva = 0;
+      try {
+        versaoSalva = Number(gerenciadorArmazenamento.obterItem(Constantes.CHAVE_DA_VERSAO)) || 0;
+      } catch (_) {}
+
+      // Guarda cópia de segurança antes de migrar dados de uma versão anterior do esquema
+      if (origem === 'principal' && versaoSalva < Constantes.VERSAO_DOS_DADOS && lista.length > 0) {
+        gerenciadorArmazenamento.salvarItem(Constantes.CHAVE_DE_SEGURANCA, JSON.stringify(lista));
+      }
+
+      Estado.dadosClientes = sanearListaRegistros(lista);
+      atribuirCodigosMinimalistas();
+      salvarEstado();
+      if (sincronizacaoAtiva) window.Sincronizacao.marcarBaseSincronizada();
+      preencherOpcoesFiltroTarefasPendentes();
+      renderizarTudo();
+      limparAutofillBuscaKanban();
+      // Alguns gerenciadores de senha preenchem depois do load; reforça a limpeza.
+      setTimeout(limparAutofillBuscaKanban, 250);
+    } finally {
+      if (sincronizacaoAtiva) window.Sincronizacao.finalizarSessao();
+    }
+
+    // Estado "offline" no selo e um aviso discreto (nunca alert em falha de rede).
+    if (resultadoBootstrap && resultadoBootstrap.modo === 'cache') {
+      if (resultadoBootstrap.status === 401) {
+        exibirAviso('D1 não autorizado. O app segue com a cópia local; nenhum dado foi perdido.');
+      } else {
+        exibirAviso('Sem conexão com o D1 — usando a cópia local. As alterações serão enviadas quando a conexão voltar.');
+      }
+    }
   }
 
   // Ao voltar pelo histórico do navegador, o campo pode ser restaurado com valor antigo.

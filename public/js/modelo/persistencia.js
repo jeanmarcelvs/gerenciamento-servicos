@@ -80,6 +80,16 @@ function salvarEstado() {
   if (gravou) {
     gerenciadorArmazenamento.salvarItem(CHAVE_DA_VERSAO, String(VERSAO_DOS_DADOS));
     estado.avisoFalhaGravacaoExibido = false;
+    /* Virada para o D1: o cache já está gravado (síncrono); a fila de
+       sincronização recebe apenas o que mudou desde o último envio.
+       Nunca bloqueia o retorno e nunca dispara durante o bootstrap. */
+    try {
+      if (typeof window !== 'undefined' && window.Sincronizacao) {
+        window.Sincronizacao.agendarClientes(estado.dadosClientes);
+      }
+    } catch (erro) {
+      console.warn('Falha ao agendar sincronização dos cadastros:', erro);
+    }
   } else if (!estado.avisoFalhaGravacaoExibido) {
     estado.avisoFalhaGravacaoExibido = true;
     alert('ATENÇÃO: não foi possível salvar os dados neste navegador (armazenamento cheio ou bloqueado). Exporte um backup agora (botão de download) para não perder alterações.');

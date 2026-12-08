@@ -1012,6 +1012,14 @@ window.EstoqueDB = {
         db.dataAtualizacao = new Date().toISOString();
         try {
             localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+            /* Virada para o D1: a gravação no cache continua síncrona; a fila
+               de sincronização recebe somente o que mudou (debounce).
+               Fica inerte no modo localStorage e durante o bootstrap. */
+            try {
+                if (window.Sincronizacao) window.Sincronizacao.agendarEstoque(db);
+            } catch (erro) {
+                console.warn('Falha ao agendar sincronização do estoque:', erro);
+            }
             return true;
         } catch (e) {
             console.error("Falha ao gravar no LocalStorage:", e);
@@ -1026,27 +1034,50 @@ window.EstoqueDB = {
      * e grava no localStorage. A partir daí o localStorage é a única fonte de dados.
      */
     async inicializar() {
-        let jaTemDados = false;
-        try { jaTemDados = localStorage.getItem(STORAGE_KEY) !== null; } catch (_) {}
+        /* Abertura com D1: busca /api/bootstrap (timeout curto) e grava o
+           cache antes de qualquer leitura da UI. Em falha, segue no cache. */
+        const sincronizacaoAtiva = !!(window.Sincronizacao && window.Sincronizacao.ativo());
+        if (sincronizacaoAtiva) {
+            window.Sincronizacao.iniciarSessao();
+            try { await window.Sincronizacao.bootstrap(); } catch (e) {
+                console.warn('Bootstrap do D1 indisponível; usando o cache local.', e);
+            }
+        }
 
-        if (!jaTemDados) {
-            try {
-                // Base embutida (data/estoque_inicial.js) também funciona em file://.
-                let brutoInicial = window.ESTOQUE_INICIAL || null;
-                if (!brutoInicial) {
-                    const resp = await fetch(ARQUIVO_CARGA_INICIAL, { cache: 'no-store' });
-                    if (!resp.ok) throw new Error("HTTP " + resp.status);
-                    brutoInicial = await resp.json();
+        try {
+            let jaTemDados = false;
+            try { jaTemDados = localStorage.getItem(STORAGE_KEY) !== null; } catch (_) {}
+
+            if (!jaTemDados) {
+                try {
+                    // Base embutida (data/estoque_inicial.js) também funciona em file://.
+                    let brutoInicial = window.ESTOQUE_INICIAL || null;
+                    if (!brutoInicial) {
+                        const resp = await fetch(ARQUIVO_CARGA_INICIAL, { cache: 'no-store' });
+                        if (!resp.ok) throw new Error("HTTP " + resp.status);
+                        brutoInicial = await resp.json();
+                    }
+                    this.salvar(this.normalizar(brutoInicial));
+                } catch (e) {
+                    console.warn("Carga inicial indisponível; o sistema começará vazio.", e);
                 }
-                this.salvar(this.normalizar(brutoInicial));
-            } catch (e) {
-                console.warn("Carga inicial indisponível; o sistema começará vazio.", e);
+            }
+        } finally {
+            if (sincronizacaoAtiva) {
+                window.Sincronizacao.marcarBaseSincronizada();
+                window.Sincronizacao.finalizarSessao();
             }
         }
 
         // Pede ao navegador para não apagar estes dados em limpezas automáticas de espaço
         if (navigator.storage && navigator.storage.persist) {
             navigator.storage.persist().catch(() => {});
+        }
+
+        /* Bootstrap substituiu o cache: reavisa a UI para reler o módulo atual
+           (o Quadro já escuta esta mensagem). */
+        if (sincronizacaoAtiva && window.parent && window.parent !== window) {
+            try { window.parent.postMessage({ tipo: 'estoque-atualizado', origem: 'sincronizacao' }, '*'); } catch (_) {}
         }
     },
 
