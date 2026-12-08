@@ -1,0 +1,12 @@
+# Copie este arquivo para .dev.vars (que NÃO vai para o Git) e preencha se necessário.
+#
+# Nesta etapa a API é pública e não usa autenticação, portanto não há segredo
+# obrigatório. Use estas variáveis apenas quando for adicionar proteção
+# (token simples, Cloudflare Access, etc.).
+
+# Token opcional para proteger a API: se preenchido, o Worker passa a exigir
+# o cabeçalho "Authorization: Bearer <valor>" em /api/*.
+# API_TOKEN=coloque-um-token-forte-aqui
+
+# Ambiente lógico (sobrescreve o "vars" do wrangler.jsonc em desenvolvimento)
+APP_ENV=development

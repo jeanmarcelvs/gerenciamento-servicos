@@ -1,0 +1,37 @@
+{
+  // Nome do Worker (também vira o subdomínio *.workers.dev)
+  "name": "gerenciamento-servicos",
+  "main": "src/worker.js",
+
+  // Data de compatibilidade do runtime. Mantenha recente.
+  "compatibility_date": "2026-12-01",
+
+  // Assets estáticos: tudo em ./public é servido pelo binding ASSETS.
+  // O Worker só intercepta /api/*; o resto vai para env.ASSETS.fetch(request).
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS"
+  },
+
+  // Banco D1. O database_id NÃO é inventado: copie o valor devolvido por
+  //   npx wrangler d1 create gerenciamento-servicos
+  // e cole no lugar de SUBSTITUIR_PELO_ID_DO_D1.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "gerenciamento-servicos",
+      "database_id": "SUBSTITUIR_PELO_ID_DO_D1",
+      "migrations_dir": "migrations"
+    }
+  ],
+
+  // Observabilidade (logs no painel da Cloudflare).
+  "observability": {
+    "enabled": true
+  },
+
+  // Variáveis não sensíveis. Segredos (se houver) vão em .dev.vars / wrangler secret.
+  "vars": {
+    "APP_ENV": "production"
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "name": "gerenciamento-servicos-cloudflare",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Gestão de Obras & Instalações + Estoque — Worker com Static Assets e API D1",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:create": "wrangler d1 create gerenciamento-servicos",
+    "db:migrate:local": "wrangler d1 migrations apply gerenciamento-servicos --local",
+    "db:migrate:remote": "wrangler d1 migrations apply gerenciamento-servicos --remote",
+    "db:seed:local": "wrangler d1 execute gerenciamento-servicos --local --file=./migrations/0002_seed_estoque.sql",
+    "db:seed:remote": "wrangler d1 execute gerenciamento-servicos --remote --file=./migrations/0002_seed_estoque.sql",
+    "db:console": "wrangler d1 execute gerenciamento-servicos --local --command \"SELECT name FROM sqlite_master WHERE type='table' ORDER BY name;\"",
+    "db:console:remote": "wrangler d1 execute gerenciamento-servicos --remote --command \"SELECT name FROM sqlite_master WHERE type='table' ORDER BY name;\""
+  },
+  "devDependencies": {
+    "wrangler": "^4"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

@@ -1,0 +1,242 @@
+/* =====================================================================
+ * src/worker.js
+ * Cloudflare Worker — API D1 + Static Assets
+ * ---------------------------------------------------------------------
+ * /api/*      → API JSON (CRUD + bootstrap + importação)
+ * resto       → env.ASSETS.fetch(request)  (app estático em ./public)
+ *
+ * Sem autenticação por padrão (ver README-DEPLOY.md, seção Segurança).
+ * Se a variável/segredo API_TOKEN existir, a API passa a exigir
+ * "Authorization: Bearer <token>".
+ * ===================================================================== */
+
+import { json, respostaErro, tratarErros, HttpError } from './lib/http.js';
+import { buscar, lerMeta } from './lib/db.js';
+import {
+  listarClientes, criarCliente, obterCliente, atualizarCliente, removerCliente,
+  listarTarefasDoCliente, criarTarefa, carregarClientes
+} from './api/clientes.js';
+import { listarTarefas, obterTarefa, atualizarTarefa, removerTarefa } from './api/tarefas.js';
+import {
+  listarMateriais, criarMaterial, obterMaterial, atualizarMaterial, removerMaterial,
+  listarMovimentacoes, criarMovimentacao, movimentacaoImutavel,
+  listarFornecedores, criarFornecedor, obterFornecedor, atualizarFornecedor, removerFornecedor,
+  listarUnidades, criarUnidade, obterUnidade, atualizarUnidade, removerUnidade,
+  listarCategorias, criarCategoria, obterCategoria, atualizarCategoria, removerCategoria,
+  carregarEstoque
+} from './api/estoque.js';
+import { importar } from './api/importar.js';
+
+const APP_NOME = 'gerenciamento-servicos';
+
+/** Confere o token opcional (só quando API_TOKEN está configurado). */
+function autorizado(request, env) {
+  const token = env && env.API_TOKEN;
+  if (!token) return true;
+  const cabecalho = request.headers.get('authorization') || '';
+  return cabecalho === `Bearer ${token}`;
+}
+
+/* ---------------- Rotas ---------------- */
+async function rotearApi(request, env, url) {
+  const metodo = request.method === 'HEAD' ? 'GET' : request.method;
+  const segmentos = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
+  // segmentos[0] === 'api'
+
+  if (!autorizado(request, env)) {
+    return respostaErro(401, 'Não autorizado. Informe o token no cabeçalho Authorization: Bearer <token>.');
+  }
+
+  const req = metodo === request.method ? request : new Request(request, { method: metodo });
+  const recurso = segmentos[1] || '';
+  const id = segmentos[2] || '';
+  const sub = segmentos[3] || '';
+
+  /* ---- /api/health ---- */
+  if (recurso === 'health' && !id) {
+    if (req.method === 'OPTIONS') {
+      return new Response(null, { status: 204, headers: { Allow: 'GET' } });
+    }
+    if (req.method !== 'GET') return respostaErro(405, 'Use GET em /api/health.');
+    return tratarErros(async () => {
+      const linha = await buscar(env.DB, 'SELECT 1 AS ok');
+      return json({
+        ok: !!linha,
+        d1: linha ? 'ok' : 'indisponivel',
+        app: APP_NOME,
+        ambiente: env.APP_ENV || 'desconhecido',
+        horario: new Date().toISOString()
+      });
+    });
+  }
+
+  /* ---- /api/bootstrap ---- */
+  if (recurso === 'bootstrap' && !id) {
+    if (req.method === 'OPTIONS') {
+      return new Response(null, { status: 204, headers: { Allow: 'GET' } });
+    }
+    if (req.method !== 'GET') return respostaErro(405, 'Use GET em /api/bootstrap.');
+    return tratarErros(async () => {
+      const [clientes, estoque, versaoApp, versaoDados] = await Promise.all([
+        carregarClientes(env.DB),
+        carregarEstoque(env.DB),
+        lerMeta(env.DB, 'app.versao', ''),
+        lerMeta(env.DB, 'schema.app', '')
+      ]);
+      return json({
+        clientes,
+        estoque,
+        meta: {
+          app: APP_NOME,
+          ambiente: env.APP_ENV || '',
+          versaoApp,
+          versaoDados: Number(versaoDados) || 0,
+          schemaEstoque: estoque.schemaVersion,
+          geradoEm: new Date().toISOString()
+        }
+      });
+    });
+  }
+
+  /* ---- /api/importar ---- */
+  if (recurso === 'importar' && !id) {
+    return importar(req, env);
+  }
+
+  /* ---- /api/clientes ---- */
+  if (recurso === 'clientes') {
+    if (!id) {
+      if (req.method === 'GET') return listarClientes(req, env);
+      if (req.method === 'POST') return criarCliente(req, env);
+      if (req.method === 'OPTIONS') return listarClientes(req, env);
+      return respostaErro(405, 'Métodos aceitos: GET, POST.');
+    }
+    if (id && !sub) {
+      if (req.method === 'GET') return obterCliente(req, env, id);
+      if (req.method === 'PUT') return atualizarCliente(req, env, id);
+      if (req.method === 'DELETE') return removerCliente(req, env, id);
+      if (req.method === 'OPTIONS') return obterCliente(req, env, id);
+      return respostaErro(405, 'Métodos aceitos: GET, PUT, DELETE.');
+    }
+    if (id && sub === 'tarefas') {
+      if (req.method === 'GET') return listarTarefasDoCliente(req, env, id);
+      if (req.method === 'POST') return criarTarefa(req, env, id);
+      if (req.method === 'OPTIONS') return listarTarefasDoCliente(req, env, id);
+      return respostaErro(405, 'Métodos aceitos: GET, POST.');
+    }
+    return respostaErro(404, 'Rota de clientes não encontrada.');
+  }
+
+  /* ---- /api/tarefas ---- */
+  if (recurso === 'tarefas') {
+    if (!id) return listarTarefas(req, env);
+    if (req.method === 'GET') return obterTarefa(req, env, id);
+    if (req.method === 'PUT') return atualizarTarefa(req, env, id);
+    if (req.method === 'DELETE') return removerTarefa(req, env, id);
+    if (req.method === 'OPTIONS') return obterTarefa(req, env, id);
+    return respostaErro(405, 'Métodos aceitos: GET, PUT, DELETE.');
+  }
+
+  /* ---- /api/estoque/... ---- */
+  if (recurso === 'estoque') {
+    const area = id;
+    const chave = sub;
+    const sub2 = segmentos[4] || '';
+
+    if (!area) return respostaErro(404, 'Informe o recurso de estoque: materiais, movimentacoes, fornecedores, unidades ou categorias.');
+
+    if (area === 'materiais') {
+      if (!chave) {
+        if (req.method === 'GET') return listarMateriais(req, env);
+        if (req.method === 'POST') return criarMaterial(req, env);
+        if (req.method === 'OPTIONS') return listarMateriais(req, env);
+        return respostaErro(405, 'Métodos aceitos: GET, POST.');
+      }
+      if (req.method === 'GET') return obterMaterial(req, env, chave);
+      if (req.method === 'PUT') return atualizarMaterial(req, env, chave);
+      if (req.method === 'DELETE') return removerMaterial(req, env, chave);
+      if (req.method === 'OPTIONS') return obterMaterial(req, env, chave);
+      return respostaErro(405, 'Métodos aceitos: GET, PUT, DELETE.');
+    }
+
+    if (area === 'movimentacoes') {
+      if (!chave) {
+        if (req.method === 'GET') return listarMovimentacoes(req, env);
+        if (req.method === 'POST') return criarMovimentacao(req, env);
+        if (req.method === 'OPTIONS') return listarMovimentacoes(req, env);
+        return respostaErro(405, 'Métodos aceitos: GET, POST.');
+      }
+      if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { Allow: 'GET, POST' } });
+      return movimentacaoImutavel(req, env);
+    }
+
+    if (area === 'fornecedores') {
+      if (!chave) {
+        if (req.method === 'GET') return listarFornecedores(req, env);
+        if (req.method === 'POST') return criarFornecedor(req, env);
+        if (req.method === 'OPTIONS') return listarFornecedores(req, env);
+        return respostaErro(405, 'Métodos aceitos: GET, POST.');
+      }
+      if (req.method === 'GET') return obterFornecedor(req, env, chave);
+      if (req.method === 'PUT') return atualizarFornecedor(req, env, chave);
+      if (req.method === 'DELETE') return removerFornecedor(req, env, chave);
+      if (req.method === 'OPTIONS') return obterFornecedor(req, env, chave);
+      return respostaErro(405, 'Métodos aceitos: GET, PUT, DELETE.');
+    }
+
+    if (area === 'unidades') {
+      if (!chave) {
+        if (req.method === 'GET') return listarUnidades(req, env);
+        if (req.method === 'POST') return criarUnidade(req, env);
+        if (req.method === 'OPTIONS') return listarUnidades(req, env);
+        return respostaErro(405, 'Métodos aceitos: GET, POST.');
+      }
+      if (req.method === 'GET') return obterUnidade(req, env, chave);
+      if (req.method === 'PUT') return atualizarUnidade(req, env, chave);
+      if (req.method === 'DELETE') return removerUnidade(req, env, chave);
+      if (req.method === 'OPTIONS') return obterUnidade(req, env, chave);
+      return respostaErro(405, 'Métodos aceitos: GET, PUT, DELETE.');
+    }
+
+    if (area === 'categorias') {
+      if (!chave) {
+        if (req.method === 'GET') return listarCategorias(req, env);
+        if (req.method === 'POST') return criarCategoria(req, env);
+        if (req.method === 'OPTIONS') return listarCategorias(req, env);
+        return respostaErro(405, 'Métodos aceitos: GET, POST.');
+      }
+      // Categorias podem ter nome com "/"? Não — o nome vem em um único segmento.
+      const nome = sub2 ? `${chave}/${sub2}` : chave;
+      if (req.method === 'GET') return obterCategoria(req, env, nome);
+      if (req.method === 'PUT') return atualizarCategoria(req, env, nome);
+      if (req.method === 'DELETE') return removerCategoria(req, env, nome);
+      if (req.method === 'OPTIONS') return obterCategoria(req, env, nome);
+      return respostaErro(405, 'Métodos aceitos: GET, PUT, DELETE.');
+    }
+
+    return respostaErro(404, 'Recurso de estoque não encontrado.');
+  }
+
+  return respostaErro(404, 'Rota de API não encontrada.');
+}
+
+export default {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+
+    if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
+      try {
+        return await rotearApi(request, env, url);
+      } catch (erro) {
+        if (erro instanceof HttpError) {
+          return respostaErro(erro.status, erro.message, erro.detalhes);
+        }
+        console.error('Falha não tratada na API:', erro && (erro.stack || erro.message || erro));
+        return respostaErro(500, 'Erro interno no servidor.');
+      }
+    }
+
+    // Todo o resto é o app estático (index.html, /estoque/, /js/, /css/...).
+    return env.ASSETS.fetch(request);
+  }
+};

@@ -1,0 +1,17 @@
+# Dependências
+node_modules/
+
+# Wrangler / Cloudflare
+.wrangler/
+.dev.vars
+*.log
+
+# Sistema operacional / editor
+.DS_Store
+Thumbs.db
+.vscode/
+
+# Backups locais exportados do navegador
+backup_d1.json
+backups/
+*.backup.json
