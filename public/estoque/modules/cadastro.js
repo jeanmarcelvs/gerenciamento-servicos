@@ -276,9 +276,9 @@ function renderizarCategorias() {
 
     tbody.innerHTML = cats.map((nome, i) => `
         <tr>
-            <td><strong>${Util.esc(nome)}</strong></td>
-            <td class="text-center">${EstoqueDB.contarUsoCategoria(db, nome)}</td>
-            <td class="text-center" style="white-space: nowrap;">
+            <td data-label="Categoria"><strong>${Util.esc(nome)}</strong></td>
+            <td data-label="Materiais" class="text-center">${EstoqueDB.contarUsoCategoria(db, nome)}</td>
+            <td data-label="Ações" class="text-center" style="white-space: nowrap;">
                 <button class="btn-action btn-secondary btn-sm" data-i="${i}" onclick="editarCategoria(this.dataset.nome)" data-nome="${Util.esc(nome)}">Renomear</button>
                 <button class="btn-action btn-danger btn-sm" onclick="excluirCategoria(this.dataset.nome)" data-nome="${Util.esc(nome)}">Excluir</button>
             </td>
@@ -349,9 +349,9 @@ function renderizarUnidades() {
 
     tbody.innerHTML = db.unidades.map(u => `
         <tr>
-            <td><strong>${Util.esc(u.sigla)}</strong></td>
-            <td>${Util.esc(u.nome)}</td>
-            <td class="text-center">${EstoqueDB.contarUsoUnidade(db, u.sigla)}</td>
+            <td data-label="Sigla"><strong>${Util.esc(u.sigla)}</strong></td>
+            <td data-label="Nome">${Util.esc(u.nome)}</td>
+            <td data-label="Materiais" class="text-center">${EstoqueDB.contarUsoUnidade(db, u.sigla)}</td>
             <td class="text-center" style="white-space: nowrap;">
                 <button class="btn-action btn-secondary btn-sm" onclick="editarUnidade(this.dataset.sigla)" data-sigla="${Util.esc(u.sigla)}">Editar</button>
                 <button class="btn-action btn-danger btn-sm" onclick="excluirUnidade(this.dataset.sigla)" data-sigla="${Util.esc(u.sigla)}">Excluir</button>

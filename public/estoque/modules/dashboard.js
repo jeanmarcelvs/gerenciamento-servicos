@@ -30,7 +30,7 @@ function renderizarDashboard() {
     document.getElementById('dashCategorias').innerHTML = linhasCat.length
         ? linhasCat.map(([nome, c]) => `
             <tr>
-                <td>${Util.esc(nome)}</td>
+                <td data-label="Categoria">${Util.esc(nome)}</td>
                 <td class="text-center">${c.itens}</td>
                 <td class="text-center ${c.criticos ? 'txt-warning' : ''}">${c.criticos}</td>
                 <td class="text-right">${Util.moeda(c.valor)}</td>

@@ -44,16 +44,16 @@ function renderizarReposicao() {
 
     tbody.innerHTML = lista.map(i => `
         <tr>
-            <td><strong>#${i.id}</strong></td>
-            <td>${Util.esc(i.desc)}</td>
-            <td>${Util.esc(i.categoria)}</td>
-            <td class="text-center">${Util.esc(i.un)}</td>
-            <td class="text-center"><strong>${Util.num(i.qtdEstoque)}</strong></td>
-            <td class="text-center">${Util.num(i.qtdMinima)}</td>
-            <td class="text-center"><strong>${Util.num(i.sugerido)}</strong></td>
-            <td class="text-right">${Util.moeda(i.custo)}</td>
-            <td class="text-center"><span class="badge ${i.status.classe}">${i.status.texto}</span></td>
-            <td class="text-center no-print" style="white-space: nowrap;">
+            <td data-label="Código"><strong>#${i.id}</strong></td>
+            <td data-label="Material">${Util.esc(i.desc)}</td>
+            <td data-label="Categoria">${Util.esc(i.categoria)}</td>
+            <td data-label="UN" class="text-center">${Util.esc(i.un)}</td>
+            <td data-label="Estoque" class="text-center"><strong>${Util.num(i.qtdEstoque)}</strong></td>
+            <td data-label="Mínimo" class="text-center">${Util.num(i.qtdMinima)}</td>
+            <td data-label="Comprar" class="text-center"><strong>${Util.num(i.sugerido)}</strong></td>
+            <td data-label="Custo estimado" class="text-right">${Util.moeda(i.custo)}</td>
+            <td data-label="Status" class="text-center"><span class="badge ${i.status.classe}">${i.status.texto}</span></td>
+            <td data-label="Ações" class="text-center no-print" style="white-space: nowrap;">
                 <button class="btn-action btn-warning btn-sm" onclick="abrirModalMovimentacao(${i.id})">Dar entrada</button>
                 <button class="btn-action btn-outline btn-sm" onclick="cotarItemReposicao(${i.id}, ${i.sugerido})" title="Adicionar à lista de cotação">Cotar</button>
             </td>

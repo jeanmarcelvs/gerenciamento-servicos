@@ -304,6 +304,72 @@ function avancarStatusTarefa(clienteId, tarefaId) {
   if (indice >= 0 && indice < ordem.length - 1) moverTarefaParaStatus(clienteId, tarefaId, ordem[indice + 1]);
 }
 
+/* ===== Mover cartão pelo celular (sem arrastar) =====
+   Mesmo efeito do drag-and-drop: chama moverTarefaParaStatus/moverClienteParaStatus,
+   que continuam responsáveis por motivo, datas, senha e regras de conclusão. */
+function abrirModalMoverMobile(tipo, clienteId, tarefaId) {
+  const cliente = estado.dadosClientes.find(item => item.id === clienteId);
+  if (!cliente) return;
+  const tarefa = tipo === 'tarefa' ? (cliente.tasks || []).find(item => item.id === tarefaId) : null;
+  if (tipo === 'tarefa' && !tarefa) return;
+
+  estado.moverMobile = { tipo, clienteId, tarefaId: tarefaId || '' };
+  const atual = tipo === 'tarefa' ? (tarefa.kanbanStatus || 'ociosa') : (cliente.installationStatus || 'ociosa');
+  const tipoRegistro = cliente.recordType === 'interno' ? 'interno' : 'obra';
+  const colunas = tipo === 'tarefa' ? COLUNAS_DE_TAREFAS : COLUNAS_DE_REGISTROS;
+
+  const titulo = document.getElementById('mm-title');
+  if (titulo) titulo.textContent = tipo === 'tarefa' ? 'Mover tarefa' : 'Mover instalação';
+  const subtitulo = document.getElementById('mm-sub');
+  if (subtitulo) {
+    subtitulo.textContent = tipo === 'tarefa'
+      ? `${tarefa.code ? tarefa.code + ' · ' : ''}${tarefa.text || ''}`
+      : `${cliente.code || ''} · ${cliente.name || ''}`;
+  }
+
+  const corpo = document.getElementById('mm-corpo');
+  if (corpo) {
+    corpo.innerHTML = colunas
+      .map(coluna => {
+        const rotulo = typeof coluna.label === 'string' ? coluna.label : coluna.label[tipoRegistro];
+        const selecionada = coluna.key === atual;
+        return `<button type="button" class="mm-etapa ${selecionada ? 'mm-etapa-atual' : ''}"
+          onclick="executarMoverMobile('${coluna.key}')" aria-pressed="${selecionada}">
+          <span class="mm-etapa-icone"><i class="fa-solid ${coluna.icon}"></i></span>
+          <span class="mm-etapa-rotulo">${rotulo}</span>
+          ${selecionada ? '<span class="mm-etapa-selo">Atual</span>' : '<i class="fa-solid fa-chevron-right mm-etapa-seta"></i>'}
+        </button>`;
+      })
+      .join('');
+  }
+
+  const modal = document.getElementById('modal-mover-mobile');
+  if (modal) modal.classList.remove('hidden');
+}
+
+function fecharModalMoverMobile() {
+  const modal = document.getElementById('modal-mover-mobile');
+  if (modal) modal.classList.add('hidden');
+  estado.moverMobile = null;
+}
+
+function executarMoverMobile(novoStatus) {
+  const alvo = estado.moverMobile;
+  if (!alvo) return;
+  const { tipo, clienteId, tarefaId } = alvo;
+  fecharModalMoverMobile();
+  if (tipo === 'tarefa') moverTarefaParaStatus(clienteId, tarefaId, novoStatus);
+  else moverClienteParaStatus(clienteId, novoStatus);
+}
+
+function abrirCartaoDoSeletorMobile() {
+  const alvo = estado.moverMobile;
+  if (!alvo) return;
+  const { clienteId, tarefaId } = alvo;
+  fecharModalMoverMobile();
+  Visao.abrirTelaGerenciamento(clienteId, tarefaId || '');
+}
+
 function confirmarMotivoMovimentacao() {
   const mov = estado.movimentacaoPendente;
   if (!mov) return;
@@ -414,6 +480,10 @@ function confirmarMotivoMovimentacao() {
     arrastarSobreTarefa,
     avancarStatusCliente,
     avancarStatusTarefa,
+    abrirCartaoDoSeletorMobile,
+    abrirModalMoverMobile,
+    executarMoverMobile,
+    fecharModalMoverMobile,
     confirmarMotivoMovimentacao,
     executarMoverCliente,
     executarMoverTarefa,

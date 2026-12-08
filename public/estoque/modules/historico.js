@@ -58,16 +58,16 @@ function renderizarHistorico() {
             : '<span class="txt-muted">Sem vínculo</span>';
         return `
             <tr>
-                <td style="white-space: nowrap;">${Util.dataHora(m.data)}</td>
-                <td><strong>#${m.materialId}</strong></td>
-                <td>${Util.esc(m.desc)}</td>
-                <td>${Util.esc(origem)}</td>
-                <td class="text-center"><span class="badge ${tipo.classe}">${tipo.rotulo}</span></td>
-                <td class="text-right ${cls}">${sinal}${Util.num(delta)}</td>
-                <td class="text-right">${valor ? Util.moeda(valor) : '—'}</td>
-                <td class="text-center">${Util.num(m.saldoAnterior)} → <strong>${Util.num(m.saldoNovo)}</strong></td>
-                <td>${Util.esc(m.obs)}</td>
-                <td class="text-center">
+                <td data-label="Data / hora" style="white-space: nowrap;">${Util.dataHora(m.data)}</td>
+                <td data-label="Código"><strong>#${m.materialId}</strong></td>
+                <td data-label="Material">${Util.esc(m.desc)}</td>
+                <td data-label="Origem / atividade">${Util.esc(origem)}</td>
+                <td data-label="Tipo" class="text-center"><span class="badge ${tipo.classe}">${tipo.rotulo}</span></td>
+                <td data-label="Variação" class="text-right ${cls}">${sinal}${Util.num(delta)}</td>
+                <td data-label="Valor" class="text-right">${valor ? Util.moeda(valor) : '—'}</td>
+                <td data-label="Saldo" class="text-center">${Util.num(m.saldoAnterior)} → <strong>${Util.num(m.saldoNovo)}</strong></td>
+                <td data-label="Observação">${Util.esc(m.obs)}</td>
+                <td data-label="Ações" class="text-center">
                     ${(m.tipo === 'AJUSTE' || m.tipo === 'CADASTRO')
                         ? `<button type="button" class="btn-action btn-outline btn-sm" onclick="abrirModalExclusaoMovimentacao(${m.id})" title="Excluir lançamento de teste (requer senha)">Excluir</button>`
                         : '<span class="txt-muted" title="Entradas e saídas reais não podem ser excluídas" style="font-size:11px;">—</span>'}

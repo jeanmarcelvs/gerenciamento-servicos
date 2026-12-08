@@ -940,6 +940,40 @@ Visao.templates.push({
 `
 });
 
+/* =====================================================================
+ * js/templates/modal-mover-mobile.js
+ * Template — Seletor de etapa para o celular
+ * ---------------------------------------------------------------------
+ * Substitui o arrastar-e-soltar ao toque por uma lista de etapas com alvos
+ * grandes. As ações chamam as MESMAS funções do desktop (moverTarefaParaStatus
+ * / moverClienteParaStatus), preservando motivos, datas e regras.
+ * ===================================================================== */
+Visao.templates.push({
+  alvo: '#modals-root',
+  modo: 'beforeend',
+  id: 'modal-mover-mobile',
+  html: `
+  <div id="modal-mover-mobile" class="fixed inset-0 z-50 bg-zinc-900/40 backdrop-blur-sm flex items-center justify-center p-4 hidden no-print" role="dialog" aria-modal="true" aria-labelledby="mm-title">
+    <div class="modal-painel bg-white rounded-xl max-w-md w-full p-6 shadow-xl space-y-4 border border-zinc-200">
+      <div class="modal-cabecalho flex items-start justify-between gap-3 border-b border-zinc-200 pb-3">
+        <div class="min-w-0">
+          <h3 id="mm-title" class="font-bold text-base text-zinc-900">Mover cartão</h3>
+          <p id="mm-sub" class="text-sm text-zinc-600 mt-1"></p>
+        </div>
+        <button type="button" onclick="fecharModalMoverMobile()" class="text-zinc-400 hover:text-zinc-700 p-1" aria-label="Fechar seletor de etapa"><i class="fa-solid fa-xmark text-lg"></i></button>
+      </div>
+      <div id="mm-corpo" class="modal-corpo space-y-2"></div>
+      <div class="modal-acoes flex justify-end gap-2 pt-2 border-t border-zinc-200">
+        <button type="button" id="mm-abrir" class="bg-zinc-100 hover:bg-zinc-200 text-zinc-700 text-sm font-semibold px-4 py-2.5 rounded-lg transition-all" onclick="abrirCartaoDoSeletorMobile()">
+          <i class="fa-solid fa-pen-to-square mr-1.5"></i> Abrir / editar
+        </button>
+        <button type="button" onclick="fecharModalMoverMobile()" class="bg-zinc-900 hover:bg-zinc-700 text-white text-sm font-bold px-5 py-2.5 rounded-lg shadow-sm transition-all">Fechar</button>
+      </div>
+    </div>
+  </div>
+`
+});
+
   return {
     abrirDialogoMovimentacao,
     abrirModalAdicionarCliente,

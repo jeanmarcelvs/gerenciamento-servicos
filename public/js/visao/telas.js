@@ -28,6 +28,7 @@ Object.assign(Visao, (() => {
   const estado = Estado;
 
 function alternarAba(idAba) {
+  fecharMenuMobile();
   if (idAba !== 'manage') {
     estado.abaAnteriorAtiva = idAba;
   }
@@ -61,6 +62,30 @@ function alternarAba(idAba) {
     try { renderizarRelatorioEstoque(); } catch (erro) { console.error('[estoque] falha ao renderizar relatório:', erro); }
   }
 }
+
+/* ===== Gaveta de menu (telas <= 768 px) =====
+   O cabeçalho desktop continua intacto: as mesmas ações apenas passam a
+   viver dentro de uma gaveta acessível pelo botão hambúrguer. */
+function alternarMenuMobile(forcarAbertura) {
+  const corpo = document.body;
+  const abrir = typeof forcarAbertura === 'boolean'
+    ? forcarAbertura
+    : !corpo.classList.contains('menu-mobile-aberto');
+  corpo.classList.toggle('menu-mobile-aberto', abrir);
+  const botao = document.getElementById('btn-mobile-menu');
+  if (botao) botao.setAttribute('aria-expanded', String(abrir));
+}
+
+function fecharMenuMobile() {
+  if (!document.body.classList.contains('menu-mobile-aberto')) return;
+  document.body.classList.remove('menu-mobile-aberto');
+  const botao = document.getElementById('btn-mobile-menu');
+  if (botao) botao.setAttribute('aria-expanded', 'false');
+}
+
+document.addEventListener('keydown', evento => {
+  if (evento.key === 'Escape') fecharMenuMobile();
+});
 
 function alternarAbaEFiltrar(status) {
   definirFiltroStatus(status);
@@ -204,7 +229,7 @@ function renderizarTabela() {
 
   if (filtrados.length === 0) {
     corpoTabela.innerHTML =
-      '<tr><td colspan="5" class="p-6 text-center text-zinc-400 text-sm italic">Nenhum registro encontrado.</td></tr>';
+      '<tr class="linha-vazia"><td colspan="5" class="p-6 text-center text-zinc-400 text-sm italic">Nenhum registro encontrado.</td></tr>';
     return;
   }
 
@@ -268,13 +293,13 @@ function renderizarTabela() {
       : '';
 
     linha.innerHTML = `
-      <td class="p-3.5 text-center font-mono text-xs text-zinc-600 font-semibold whitespace-nowrap">
+      <td class="p-3.5 text-center font-mono text-xs text-zinc-600 font-semibold whitespace-nowrap col-cadastro" data-label="Cadastro">
         <div class="font-bold text-zinc-900 mb-0.5"><span class="bg-zinc-100 border border-zinc-200 px-1.5 py-0.5 rounded">${
           cliente.code || ''
         }</span></div>
         <div class="text-[11px] text-zinc-500"><i class="fa-solid fa-calendar-plus mr-1"></i>${dataCadastroFormatada}</div>
       </td>
-      <td class="p-3.5">
+      <td class="p-3.5 col-cliente" data-label="Cliente / Descrição">
         <div class="flex items-center gap-1.5 mb-0.5 flex-wrap">
           ${badgeTipo}
           ${badgeUrgente}
@@ -290,12 +315,12 @@ function renderizarTabela() {
             : ''
         }
       </td>
-      <td class="p-3.5 text-center">
+      <td class="p-3.5 text-center col-status" data-label="Status e agendamento">
         ${badgeStatus}
         ${htmlDataExibicao}
       </td>
-      <td class="p-3.5 text-center">${htmlStatusTarefa}</td>
-      <td class="p-3.5 text-right">
+      <td class="p-3.5 text-center col-tarefas" data-label="Tarefas">${htmlStatusTarefa}</td>
+      <td class="p-3.5 text-right col-acoes" data-label="Ações">
         <button onclick="abrirTelaGerenciamento('${
           cliente.id
         }')" class="bg-zinc-100 hover:bg-zinc-200 text-zinc-800 text-sm px-3.5 py-2 rounded-lg transition-all font-semibold inline-flex items-center shadow-2xs">
@@ -611,6 +636,8 @@ function renderizarTudo() {
     abrirModalTarefasPendentes,
     alternarAba,
     alternarAbaEFiltrar,
+    alternarMenuMobile,
+    fecharMenuMobile,
     alternarCaixaFinanceiraPrivada,
     alternarFiltroPendentes,
     atualizarBadgeSinoPendencias,

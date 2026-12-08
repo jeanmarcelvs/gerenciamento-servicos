@@ -75,9 +75,9 @@ function renderizarFornecedores() {
         tbody.innerHTML = filtrados.map(f => {
             const ativo = f.id === FornecedoresView.fornecedorId;
             return `<tr class="${ativo ? 'forn-linha-ativa' : ''}" onclick="selecionarFornecedor('${f.id}')" style="cursor:pointer;">
-                <td><strong>${Util.esc(f.nome)}</strong>${f.nomeFantasia ? `<div class="txt-muted" style="font-size:10px;">${Util.esc(f.nomeFantasia)}</div>` : ''}</td>
-                <td>${Util.esc(f.documento || '—')}</td>
-                <td class="text-center"><span class="badge badge-info">${f.totalCodigos}</span></td>
+                <td data-label="Fornecedor"><strong>${Util.esc(f.nome)}</strong>${f.nomeFantasia ? `<div class="txt-muted" style="font-size:10px;">${Util.esc(f.nomeFantasia)}</div>` : ''}</td>
+                <td data-label="Documento">${Util.esc(f.documento || '—')}</td>
+                <td data-label="Códigos" class="text-center"><span class="badge badge-info">${f.totalCodigos}</span></td>
             </tr>`;
         }).join('');
     }
@@ -108,13 +108,13 @@ function renderizarCodigosFornecedorSelecionado(db, fornecedores, mapaCodigos) {
 
     tbody.innerHTML = registros.map(c => `
         <tr>
-            <td><strong>${Util.esc(c.materialDesc)}</strong><div class="txt-muted" style="font-size:10px;">Saldo: ${Util.num(c.materialEstoque)} ${Util.esc(c.materialUn || '')}</div></td>
-            <td><span class="forn-codigo">${Util.esc(c.codigo)}</span></td>
-            <td>${Util.esc(c.descricaoFornecedor || '—')}</td>
-            <td class="text-center">${Util.esc(c.unFornecedor || c.materialUn || '—')}</td>
-            <td class="text-right">${c.ultimoPreco ? Util.moeda(c.ultimoPreco) : '—'}</td>
-            <td class="text-center" style="font-size:11px;">${c.atualizadoEm ? Util.dataHora(c.atualizadoEm) : '—'}</td>
-            <td class="text-center no-print"><button type="button" class="btn-action btn-outline btn-sm" onclick="abrirMaterialDoFornecedor(${c.materialId})">Abrir</button></td>
+            <td data-label="Material"><strong>${Util.esc(c.materialDesc)}</strong><div class="txt-muted" style="font-size:10px;">Saldo: ${Util.num(c.materialEstoque)} ${Util.esc(c.materialUn || '')}</div></td>
+            <td data-label="Código"><span class="forn-codigo">${Util.esc(c.codigo)}</span></td>
+            <td data-label="Descrição do fornecedor">${Util.esc(c.descricaoFornecedor || '—')}</td>
+            <td data-label="UN" class="text-center">${Util.esc(c.unFornecedor || c.materialUn || '—')}</td>
+            <td data-label="Último preço" class="text-right">${c.ultimoPreco ? Util.moeda(c.ultimoPreco) : '—'}</td>
+            <td data-label="Atualizado" class="text-center" style="font-size:11px;">${c.atualizadoEm ? Util.dataHora(c.atualizadoEm) : '—'}</td>
+            <td data-label="Ação" class="text-center no-print"><button type="button" class="btn-action btn-outline btn-sm" onclick="abrirMaterialDoFornecedor(${c.materialId})">Abrir</button></td>
         </tr>`).join('');
 }
 

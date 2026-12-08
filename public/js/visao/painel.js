@@ -272,6 +272,24 @@ function alternarConcluidasColunaKanban(raiaTipo) {
   renderizarQuadroKanban();
 }
 
+/* Uma coluna por vez no celular (preferencial ao scroll horizontal):
+   seletor de etapa com contador por raia. Desktop continua com as 4 colunas. */
+function colunaKanbanMobileAtual(raiaTipo) {
+  const mapa = estado.colunaKanbanMobile || {};
+  return mapa[raiaTipo] || 'ociosa';
+}
+
+function definirColunaKanbanMobile(raiaTipo, coluna) {
+  estado.colunaKanbanMobile = Object.assign({}, estado.colunaKanbanMobile || {});
+  estado.colunaKanbanMobile[raiaTipo] = coluna;
+  renderizarQuadroKanban();
+  const secao = document.querySelector(`.kb-lane[data-raia="${raiaTipo}"]`);
+  if (secao) {
+    const alvo = secao.querySelector('.kb-mobile-tabs');
+    if (alvo) alvo.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+}
+
 function renderizarKanbanTarefas() {
   const quadro = document.getElementById('kanban-board');
   if (!quadro) return;
@@ -370,7 +388,7 @@ function renderizarKanbanTarefas() {
     });
 
     html += `
-    <section class="kb-lane">
+    <section class="kb-lane" data-raia="${raia.type}">
       <div class="kb-lane-head" role="button" tabindex="0" onclick="alternarRaiaKanban('${raia.type}')">
         <span class="flex items-center gap-2 font-bold text-sm uppercase tracking-wide ${raia.accent}">
           <i class="fa-solid ${recolhida ? 'fa-chevron-right' : 'fa-chevron-down'} text-xs text-zinc-400 w-3"></i>
@@ -392,6 +410,17 @@ function renderizarKanbanTarefas() {
       </div>`;
 
     if (!recolhida) {
+      const colunaMovel = colunaKanbanMobileAtual(raia.type);
+      html += `<div class="kb-mobile-tabs" role="tablist" aria-label="Etapas de ${raia.title}">`;
+      COLUNAS_DE_TAREFAS.forEach(coluna => {
+        const dados = porColuna.get(coluna.key);
+        const ativa = coluna.key === colunaMovel;
+        html += `<button type="button" role="tab" aria-selected="${ativa}" class="kb-mobile-tab ${ativa ? 'kb-mobile-tab-ativa' : ''}"
+          onclick="definirColunaKanbanMobile('${raia.type}','${coluna.key}')">
+          <i class="fa-solid ${coluna.icon}"></i><span>${coluna.label}</span><b>${dados.totalReal}</b>
+        </button>`;
+      });
+      html += '</div>';
       html += '<div class="kb-cols">';
       COLUNAS_DE_TAREFAS.forEach(coluna => {
         const dados = porColuna.get(coluna.key);
@@ -471,8 +500,9 @@ function renderizarKanbanTarefas() {
         }
 
         const rotuloColuna = coluna.label;
+        const ativaMovel = coluna.key === colunaKanbanMobileAtual(raia.type);
         html += `
-        <div class="kb-col kb-col-${coluna.color}${ehConcluida ? ' kb-col-concluida' : ''}" data-coluna="${coluna.key}" data-raia="${raia.type}">
+        <div class="kb-col kb-col-${coluna.color}${ehConcluida ? ' kb-col-concluida' : ''}${ativaMovel ? ' kb-col-mobile-ativa' : ''}" data-coluna="${coluna.key}" data-raia="${raia.type}">
           <div class="kb-col-head">
             <span class="flex items-center gap-1.5"><i class="fa-solid ${coluna.icon}"></i> ${rotuloColuna}</span>
             <span class="flex items-center gap-1.5">
@@ -602,6 +632,8 @@ function renderizarFaixaPrioridades() {
     alternarConcluidasColunaKanban,
     alternarConcluidasKanban,
     alternarRaiaKanban,
+    colunaKanbanMobileAtual,
+    definirColunaKanbanMobile,
     chaveColunaDoRegistro,
     contarConcluidasGlobais,
     dataDaEntradaKanban,

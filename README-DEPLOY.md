@@ -467,6 +467,107 @@ Não suba `.dev.vars`, tokens ou `backup_d1.json` para o Git — já estão no `
 
 ---
 
+
+## 13-A. Experiência mobile (celular) — implementação e evidências
+
+Objetivo: permitir **ver e operar** todo o sistema (obras + estoque) em telas de
+smartphone, sem alterar o desktop, a lógica de negócio, o `localStorage`, a API/D1
+nem a impressão/PDF. Toda a camada mobile está em `@media screen`; o bloco
+`@media print` do faturamento e a geração de PDF não foram tocados.
+
+### Estratégia por tela
+
+| Área | Estratégia mobile |
+| --- | --- |
+| Cabeçalho | Botão hambúrguer (44×44) abre uma **gaveta** com todas as ações: D1/sync, Faturamento, Pendências, Novo Registro, Relatório, Backup e Importar. Marca compacta; `env(safe-area-inset-*)` no topo. |
+| Abas | Barra rolável horizontal com rótulos visíveis e alvo ≥ 44 px; todas as abas continuam acessíveis. |
+| Kanban | **Uma coluna por vez** com seletor de etapa e contador (Ociosas/Agendadas/Em Andamento/Concluídas). Cada cartão recebe **Mover** (seletor das 4 etapas) e **Abrir**, usando as mesmas funções do desktop (`moverTarefaParaStatus` / `moverClienteParaStatus`), com motivo, datas, senha e regras de conclusão preservados. Concluídas continua compacta e com “Ver todas”. |
+| Gantt | Coluna de tarefas fixa e mais estreita (132 px) no celular; o gráfico rola **dentro** de `.gantt-wrap`, com dica “arraste para o lado”. Zoom/período e “Hoje” com alvos ≥ 44 px; barras/marcos com 44 px de altura e toque abre a tarefa. |
+| Lista Geral | Tabela convertida em **cartões empilhados** com rótulos (`data-label`), botão Gerenciar em largura total. |
+| Cronograma / KPIs / Financeiro | Grades passam a 1–2 colunas; valores e chips quebram linha, sem truncar. |
+| Gerenciamento | Formulários em 1 coluna, rótulos acima, inputs de 16 px; barra “Salvar Alterações” permanece fixa no rodapé. |
+| Modais (tarefa, cadastro, relatório, notas, datas, movimentação, faturamento, estoque) | Em ≤ 640 px ocupam a tela inteira (`100dvh`), corpo com scroll e cabeçalho/rodapé fixos; fechar sempre com alvo ≥ 44 px. |
+| Faturamento | Prévia cabe na largura e quebra texto; impressão/PDF seguem usando a área `print-only` e o CSS `@media print` original. |
+| Sync / backup | Conferência D1 em tela cheia com resumo em 1 coluna e tabela com rolagem interna; gaveta mantém backup/importação acessíveis. |
+| Estoque `/estoque/` | Dashboard em 1 coluna; tabelas em cartões (`tabela-mobile-cards`); formulários em 1 coluna com 16 px; abas roláveis. |
+| Nota de entrada | Tabela larga rola **dentro** de `.nf-table-scroll`, primeira coluna (`#`) fixa e dica de arraste; quantidade/unidade/preço/vínculo continuam editáveis; “Confirmar entrada” fica fixo e sempre alcançável. |
+| Histórico / movimentações | Tabela larga com rolagem interna e primeira coluna (Data/Hora) fixa. |
+| Reposição, fornecedores, cadastro, cotação | Tabelas em cartões; cotação empilha catálogo e painel da lista; rodapé do painel fica fixo. |
+| Safe areas | `env(safe-area-inset-top/bottom)` no topo, gaveta, modais, rodapés e toasts. |
+
+### Arquivos alterados
+
+- `public/index.html` (gaveta, marca compacta, rótulos de backup/importar)
+- `public/css/estilos.css` (camada mobile ≤ 768/≤ 640, sem tocar no desktop/print)
+- `public/js/visao/telas.js` (abrir/fechar gaveta; `data-label` da Lista Geral)
+- `public/js/visao/painel.js` (seletor de coluna mobile por raia)
+- `public/js/visao/componentes.js` (ações **Mover** / **Abrir** nos cartões)
+- `public/js/visao/dialogos.js` (modal seletor de etapa)
+- `public/js/visao/gantt.js` (largura da coluna fixa no celular + redesenho ao girar)
+- `public/js/controlador/quadro.js` (`abrirModalMoverMobile`, `executarMoverMobile`, `fecharModalMoverMobile`)
+- `public/estoque/css/modules.css` (camada mobile do estoque, cartões, modais, NF)
+- `public/estoque/modules/*.html` e `*.js` (classes de cartão, `data-label`, dicas de rolagem)
+- `public/estoque/js/modulos-html.js` (templates embutidos regenerados a partir dos HTML)
+- `README-DEPLOY.md` (esta seção)
+
+### Medições reais (Playwright + Chromium, 08/12/2026)
+
+Servidor local `python3 -m http.server` em `public/`, dados semeados a partir de
+`backup_completo_2026-12-08_9794207b.json` (22 cadastros, 83 tarefas, 94 materiais,
+128 movimentações). Para cada viewport mediu-se
+`document.documentElement.scrollWidth - innerWidth`, todos os elementos interativos
+visíveis (`button`, `a`, `input`, `select`, `textarea`, `[role=button]`, `summary`) e
+textos com `overflow: hidden/clip` cujo `scrollWidth > clientWidth`.
+
+| Viewport | Overflow de página | Alvos < 44 px | Textos essenciais cortados |
+| --- | --- | --- | --- |
+| 360×800 | 0 px em todas as 15 telas medidas | 0 | 0 |
+| 390×844 | 0 px em todas as 15 telas medidas | 0 | 0 |
+| 414×896 | 0 px em todas as 15 telas medidas | 0 | 0 |
+| 768×1024 | 0 px em todas as 15 telas medidas | 4 (setas de prioridade 44×24 — ícones secundários, mínimo 24 px) | 0 |
+
+Telas medidas: Quadro/Kanban, Lista Geral, Gantt, Cronograma, Estoque (aba),
+Movimentações, modal de tarefa e, no módulo `/estoque/`: Consulta, Entrada NF,
+Dashboard, Histórico, Reposição, Fornecedores, Cadastro e Cotação.
+
+### Fluxos exercitados no navegador
+
+- abrir a gaveta e percorrer todas as abas;
+- mover uma tarefa pelo seletor mobile (Ociosas → Em Andamento) e confirmar o diálogo;
+- alternar a coluna mobile para Concluídas;
+- abrir o modal de tarefa, preencher e salvar (83 → 84 tarefas);
+- abrir os modais de cadastro, relatório, pendências, notas, datas e movimentação —
+  todos em tela cheia (390×844) com fechar ≥ 44 px;
+- rolar o Gantt dentro do gráfico (368 px visíveis de 1308 px) e abrir tarefa pela barra;
+- abrir a prévia de faturamento e a conferência D1 em tela cheia;
+- importar um CSV na Nota de Entrada (2 itens), editar a quantidade na linha e conferir
+  o botão “Confirmar entrada”;
+- abrir o modal de movimentação do estoque em tela cheia.
+
+### Validações de regressão
+
+- `node --check` em todos os JS alterados.
+- `node work/teste_kanban_gantt.js` (35/35), `node work/teste_sync.js` (106/106),
+  `node work/teste_view.js` (ok) e `node work/teste_faturamento.js` (26/26).
+- Emulação `@media print`: `.app-topbar` fica `display: none` e
+  `#print-executive-content` fica `display: block` — comportamento original preservado.
+- Desktop 1366×900: gaveta/hambúrguer e abas mobile ficam `display: none`; Kanban
+  mantém as 4 colunas; Lista Geral continua `<table>`; Gantt mantém coluna de 360 px;
+  overflow 0.
+
+### Limitações
+
+- As medições usam dados reais do backup, mas em Chromium headless; não substituem
+  teste em aparelho físico (iOS/Android). O CSS usa `100dvh` e safe areas previstos
+  para os navegadores atuais.
+- 4 setas de prioridade em 768 px têm 44×24 px (ícone secundário, acima do mínimo
+  de 24 px exigido); nos viewports ≤ 414 px todas as medições ficaram ≥ 44 px.
+- A tabela da Nota de Entrada mantém rolagem horizontal interna por natureza
+  (8 colunas com edição); a primeira coluna fica fixa e o botão de confirmação é
+  fixo no rodapé.
+
+---
+
 ## 14. Validações feitas neste pacote
 
 - `node --check` em **todos** os `.js`/`.mjs` do repositório (42 arquivos, incluindo

@@ -14,6 +14,15 @@ Object.assign(Visao, (() => {
   const { obterTipoTarefa, registroEstaAtrasado, tarefaEstaAtrasada } = Modelo;
   const estado = Estado;
 
+/* A coluna fixa de tarefas encolhe no celular para sobrar área do gráfico.
+   O valor é usado também no cálculo da linha de hoje e da largura interna. */
+function larguraColunaGantt() {
+  try {
+    if (window.matchMedia && window.matchMedia('(max-width: 640px)').matches) return 132;
+  } catch (_) {}
+  return LARGURA_DA_COLUNA_ESQUERDA;
+}
+
 function indiceDoDia(dataStr) {
   if (!dataStr) return null;
   const partes = dataStr.split('-');
@@ -465,16 +474,17 @@ function renderizarGantt() {
       finsDeSemana += `<div class="g-we" style="left:${i * larguraDia}px;width:${larguraDia}px"></div>`;
     }
   }
+  const larguraEsquerda = larguraColunaGantt();
   const linhaHoje =
     indiceHoje >= inicioJanela && indiceHoje <= fimJanela
       ? `<div class="g-today" style="left:${
-          LARGURA_DA_COLUNA_ESQUERDA + (indiceHoje - inicioJanela) * larguraDia + Math.floor(larguraDia / 2)
+          larguraEsquerda + (indiceHoje - inicioJanela) * larguraDia + Math.floor(larguraDia / 2)
         }px;top:${ALTURA_DO_CABECALHO}px"></div>`
       : '';
 
-  grafico.innerHTML = `<div class="gantt-inner" style="width:${LARGURA_DA_COLUNA_ESQUERDA + larguraTrilha}px">
+  grafico.innerHTML = `<div class="gantt-inner" style="width:${larguraEsquerda + larguraTrilha}px">
     ${htmlCabecalhoDoGantt(inicioJanela, quantidadeDias, larguraDia, indiceHoje)}
-    <div class="g-we-layer" style="left:${LARGURA_DA_COLUNA_ESQUERDA}px;top:${ALTURA_DO_CABECALHO}px;width:${larguraTrilha}px">${finsDeSemana}</div>
+    <div class="g-we-layer" style="left:${larguraEsquerda}px;top:${ALTURA_DO_CABECALHO}px;width:${larguraTrilha}px">${finsDeSemana}</div>
     ${linhaHoje}
     ${htmlLinhas || '<div class="p-8 text-center text-sm text-zinc-400 italic">Nenhum item para exibir.</div>'}
   </div>`;
@@ -513,6 +523,19 @@ function renderizarGantt() {
   }
 }
 
+  /* Ao girar o celular, a largura da coluna fixa muda: redesenha o gráfico. */
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    let temporizadorGantt = null;
+    window.addEventListener('resize', () => {
+      clearTimeout(temporizadorGantt);
+      temporizadorGantt = setTimeout(() => {
+        const alvo = document.getElementById && document.getElementById('gantt-chart');
+        const aba = document.getElementById && document.getElementById('tab-content-gantt');
+        if (alvo && aba && !aba.classList.contains('hidden')) renderizarGantt();
+      }, 180);
+    });
+  }
+
   return {
     alternarConcluidasGantt,
     alternarRegistroGantt,
@@ -524,6 +547,7 @@ function renderizarGantt() {
     diaCurto,
     htmlBarraDoGantt,
     htmlCabecalhoDoGantt,
+    larguraColunaGantt,
     indiceDoDia,
     intervaloRegistroGantt,
     intervaloTarefaGantt,

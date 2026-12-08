@@ -154,7 +154,11 @@
     ultimaSync: '',
     sincronizando: false,
     erro: null,
-    autorizado: true
+    autorizado: true,
+    /* Trava anti-apagamento: ligada quando o envio de uma lista vazia foi
+       bloqueado porque o snapshot ainda tinha registros (ver agendarClientes). */
+    bloqueioVazio: false,
+    cacheGravado: true
   };
 
   let suspensao = 0;
@@ -206,6 +210,8 @@
       sincronizando: estado.sincronizando,
       erro: estado.erro,
       autorizado: estado.autorizado,
+      bloqueioVazio: estado.bloqueioVazio,
+      cacheGravado: estado.cacheGravado,
       rotulo: rotuloStatus()
     };
   }
@@ -338,13 +344,20 @@
     return snapshot;
   }
 
-  /** Reconstrói o snapshot a partir do cache atual (após bootstrap/render). */
-  function marcarBaseSincronizada() {
+  /** Reconstrói o snapshot a partir do cache atual (após bootstrap/render).
+   *  Aceita explicitamente os dados do bootstrap: quando a gravação do cache
+   *  falha (quota/armazenamento bloqueado), o snapshot precisa refletir o que
+   *  está na TELA, não o cache vazio. */
+  function marcarBaseSincronizada(clientes, estoque) {
     if (!ativo()) return null;
+    const usaExplicito = Array.isArray(clientes);
     // Sem snapshot anterior e sem bootstrap bem-sucedido, não marca o cache
     // como "já sincronizado" (evita nunca enviar dados nascidos offline).
-    if (!lerSnapshot() && !ultimoBootstrapOk) return null;
-    const snapshot = montarSnapshot(lerCacheClientes(), lerCacheEstoque());
+    if (!usaExplicito && !lerSnapshot() && !ultimoBootstrapOk) return null;
+    const snapshot = montarSnapshot(
+      usaExplicito ? clientes : lerCacheClientes(),
+      estoque !== undefined ? estoque : lerCacheEstoque()
+    );
     gravarSnapshot(snapshot);
     estado.modo = estado.modo === 'localstorage' ? 'd1' : estado.modo;
     emitirStatus();
@@ -394,6 +407,24 @@
       const efetivo = clientesEfetivos(base, fila);
       const atuais = mapaDeLista(lista, 'clientes');
       const operacoes = [];
+
+      /* TRAVA ANTI-APAGAMENTO -------------------------------------------
+       * Lista local vazia com snapshot cheio não é exclusão em massa: é
+       * estado vazio acidental (cache limpo, gravação bloqueada, abertura
+       * em navegador novo antes do bootstrap). Sem esta trava o diff gera
+       * um DELETE por cliente e apaga o D1 inteiro. */
+      if (!lista.length && Object.keys(efetivo).length) {
+        estado.bloqueioVazio = true;
+        emitirStatus();
+        if (window.console && window.console.warn) {
+          window.console.warn(
+            '[Sync] Envio de lista vazia bloqueado: o snapshot tem ' +
+            Object.keys(efetivo).length + ' cadastro(s). Nada foi apagado no D1.'
+          );
+        }
+        return;
+      }
+      estado.bloqueioVazio = false;
 
       lista.forEach(function (cliente) {
         if (!cliente || !cliente.id) return;
@@ -697,7 +728,9 @@
   /* Bootstrap                                                           */
   /* ------------------------------------------------------------------ */
   function gravarCacheClientes(clientes) {
-    gravarJSON(CHAVE_CLIENTES, listaDe(clientes));
+    const ok = gravarJSON(CHAVE_CLIENTES, listaDe(clientes));
+    estado.cacheGravado = ok;
+    return ok;
   }
 
   function gravarCacheEstoque(estoque) {
@@ -710,7 +743,18 @@
    * Abre a sessão com o D1: se houver fila pendente, empurra primeiro; depois
    * busca /api/bootstrap e grava o cache. Em falha, mantém o cache atual.
    */
-  async function bootstrap() {
+  /**
+   * Abre a sessão com o D1: se houver fila pendente, empurra primeiro; depois
+   * busca /api/bootstrap e grava o cache. Em falha, mantém o cache atual.
+   *
+   * `opcoes.timeoutMs`  – limite da primeira tentativa (padrão: bootstrapTimeoutMs)
+   * `opcoes.tentativas` – quantas vezes tentar antes de desistir (padrão: 2)
+   *
+   * Devolve SEMPRE os dados carregados (clientes/estoque) para que o chamador
+   * possa renderizar direto, sem depender da gravação do cache.
+   */
+  async function bootstrap(opcoes) {
+    const opts = opcoes || {};
     if (!ativo()) {
       estado.modo = 'localstorage';
       emitirStatus();
@@ -741,9 +785,33 @@
 
       const Api = window.ApiD1;
       if (!Api) throw new Error('Cliente da API (ApiD1) não carregado.');
-      const dados = await Api.carregarTudo({ timeoutMs: Number(config().bootstrapTimeoutMs) || 8000 });
 
-      gravarCacheClientes(dados.clientes || []);
+      const tentativas = Math.max(1, Number(opts.tentativas) || 2);
+      const limiteInicial = Number(opts.timeoutMs) > 0
+        ? Number(opts.timeoutMs)
+        : (Number(config().bootstrapTimeoutMs) || 8000);
+      const limiteTotal = Number(config().timeoutMs) || 15000;
+
+      let dados = null;
+      let ultimoErro = null;
+      for (let tentativa = 1; tentativa <= tentativas; tentativa++) {
+        try {
+          // 1ª tentativa com o timeout curto da abertura; as seguintes usam o
+          // timeout normal (o D1 pode estar em cold start / rede lenta).
+          dados = await Api.carregarTudo({
+            timeoutMs: tentativa === 1 ? limiteInicial : limiteTotal
+          });
+          ultimoErro = null;
+          break;
+        } catch (erro) {
+          ultimoErro = erro;
+          // 401/4xx não melhora repetindo; só insiste em falha de rede/timeout.
+          if (Number(erro && erro.status) >= 400) break;
+        }
+      }
+      if (!dados) throw ultimoErro || new Error('Bootstrap sem resposta.');
+
+      const gravou = gravarCacheClientes(dados.clientes || []);
       if (dados.estoque) gravarCacheEstoque(dados.estoque);
 
       estado.ultimaSync = agoraISO();
@@ -758,7 +826,10 @@
       return {
         modo: 'd1', ok: true, clientes: dados.clientes || [],
         estoque: dados.estoque || null, meta: dados.meta || {},
-        pendentes: lerFila().length
+        pendentes: lerFila().length,
+        /* cacheGravado === false ⇒ a tela precisa ser desenhada direto dos
+           dados acima: nada foi persistido no localStorage. */
+        cacheGravado: gravou
       };
     } catch (erro) {
       estado.sincronizando = false;

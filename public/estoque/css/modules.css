@@ -932,3 +932,345 @@ tr.cot-selecionada td:first-child { box-shadow: inset 3px 0 0 var(--accent-color
 .nf-cand-motivos { grid-column: 2 / 4; color: #64748b; }
 .nf-cand-bloqueado .nf-cand-score { color: #b91c1c; }
 .nf-cand-veto { color: #b91c1c; }
+
+
+/* =====================================================================
+ * CAMADA MOBILE DO ESTOQUE — <= 900 px e <= 640 px
+ * ---------------------------------------------------------------------
+ * Somente @media screen: impressão (lista de reposição) e desktop ficam
+ * iguais. Tabelas largas rolam DENTRO do contêiner; a página não rola na
+ * horizontal.
+ * ===================================================================== */
+
+.dica-rolagem { display: none; }
+
+@media screen and (max-width: 900px) {
+    html, body {
+        width: 100%;
+        height: auto;
+        min-height: 100%;
+        overflow-x: clip;
+        overflow-y: auto;
+        -webkit-text-size-adjust: 100%;
+    }
+    .app-container {
+        width: 100%;
+        height: auto;
+        min-height: 100dvh;
+        padding: 8px 10px calc(10px + env(safe-area-inset-bottom));
+        gap: 0;
+    }
+    .app-header {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 6px;
+        padding: 8px 10px;
+        padding-top: calc(8px + env(safe-area-inset-top));
+        margin-bottom: 8px;
+    }
+    .header-brand { justify-content: space-between; gap: 8px; }
+    .header-brand h1 { font-size: 14px; line-height: 1.25; overflow-wrap: anywhere; }
+    .version-tag { flex: none; }
+    .app-nav {
+        flex-wrap: nowrap;
+        justify-content: flex-start;
+        gap: 4px;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scroll-snap-type: x proximity;
+        padding-bottom: 2px;
+    }
+    .nav-btn {
+        flex: 0 0 auto;
+        min-height: 44px;
+        padding: 8px 11px;
+        gap: 5px;
+        font-size: 12px;
+        scroll-snap-align: start;
+    }
+    .nav-btn span:not(.nav-badge) { display: inline; }
+    .nav-btn svg { width: 17px; height: 17px; flex: none; }
+
+    .app-content { flex: none; min-height: 0; }
+    .module-wrapper { height: auto; }
+    .module-wrapper.scroll-y { overflow: visible; padding-right: 0; }
+
+    main.app-content, .card-panel { max-width: 100%; }
+    .card-panel { padding: 14px; }
+    .card-title { font-size: 16px; overflow-wrap: anywhere; }
+    .card-sub { font-size: 12px; }
+
+    .module-header {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+        padding: 10px 12px;
+        border-radius: 8px;
+    }
+    .search-bar { width: 100%; min-height: 44px; }
+    .search-bar input { font-size: 16px !important; min-height: 44px; }
+    .filters-inline { width: 100%; }
+    .filters-inline select,
+    .filters-inline input[type="date"] { flex: 1 1 140px; min-height: 44px; font-size: 16px !important; }
+    .header-right { width: 100%; }
+    .quick-stats-inline { font-size: 11.5px; line-height: 1.5; }
+
+    /* Tabelas: rolagem interna vertical; a página rola normalmente. */
+    .table-scroll-wrapper {
+        flex: none;
+        overflow-y: visible;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    /* Alvos de toque */
+    .btn-action,
+    .btn-sm,
+    .tab-btn,
+    .link-btn,
+    .close-modal-btn {
+        min-height: 44px;
+    }
+    .btn-sm { font-size: 12.5px; padding: 9px 12px; }
+    .link-btn { font-size: 12.5px; display: inline-flex; align-items: center; }
+    .close-modal-btn { min-width: 44px; font-size: 26px; }
+    .badge { font-size: 10.5px; }
+
+    /* Formulários: uma coluna, 16 px (sem zoom no iOS). */
+    .form-grid { grid-template-columns: 1fr; gap: 12px; }
+    .span-2, .form-group.span-2 { grid-column: auto; }
+    .form-group label,
+    .cot-campo label { font-size: 11px; }
+    .form-group input,
+    .form-group select,
+    .cot-campo input,
+    .cot-campo textarea,
+    .cot-form-avulso input,
+    .filters-inline select,
+    .filters-inline input,
+    .cot-qtd,
+    .cot-item-qtd input {
+        font-size: 16px !important;
+        min-height: 44px;
+    }
+    .form-buttons { flex-wrap: wrap; }
+    .form-buttons .btn-action { flex: 1 1 160px; justify-content: center; }
+
+    /* Dashboard: 1 coluna, cards e painéis empilhados */
+    .dashboard-grid { grid-template-columns: 1fr; gap: 10px; }
+    .dash-card { padding: 14px; }
+    .dash-value { font-size: 24px; }
+    .dash-panels { grid-template-columns: 1fr; gap: 12px; }
+    .dash-panels .card-panel { padding: 12px; }
+    .backup-actions { flex-direction: column; }
+    .backup-actions .btn-action { width: 100%; justify-content: center; }
+
+    /* Cabeçalho de tabela fixo só em contêiner com altura própria */
+    thead th { position: static; }
+
+    /* Dica de rolagem interna */
+    .dica-rolagem {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin: 6px 0;
+        padding: 7px 10px;
+        font-size: 11px;
+        font-weight: 700;
+        color: #52525b;
+        background: #fffbeb;
+        border: 1px solid #fde68a;
+        border-radius: 8px;
+    }
+    .dica-rolagem i { font-style: normal; font-weight: 900; }
+
+    /* Tabela larga: rolagem horizontal interna + primeira coluna fixa */
+    .tabela-rolagem-larga { min-width: 880px; }
+    .tabela-rolagem-larga th:first-child,
+    .tabela-rolagem-larga td:first-child {
+        position: sticky;
+        left: 0;
+        z-index: 2;
+        background: #fff;
+        box-shadow: 1px 0 0 #e2e8f0;
+    }
+    .tabela-rolagem-larga thead th:first-child { background: #f8fafc; z-index: 3; }
+    .table-scroll-wrapper:has(.tabela-rolagem-larga) { overflow-x: auto; }
+
+    /* Tabelas em cartões empilhados */
+    .tabela-mobile-cards,
+    .tabela-mobile-cards thead,
+    .tabela-mobile-cards tbody,
+    .tabela-mobile-cards tr,
+    .tabela-mobile-cards td {
+        display: block;
+        width: 100%;
+    }
+    .tabela-mobile-cards thead { display: none; }
+    .tabela-mobile-cards tbody { padding: 8px; }
+    .tabela-mobile-cards tbody tr {
+        border: 1px solid #cbd5e1;
+        border-radius: 12px;
+        background: #fff;
+        margin-bottom: 10px;
+        padding: 4px 0;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, .05);
+    }
+    .tabela-mobile-cards tbody td {
+        border: 0 !important;
+        padding: 7px 12px !important;
+        text-align: left !important;
+        white-space: normal !important;
+        max-width: 100%;
+        overflow-wrap: anywhere;
+    }
+    .tabela-mobile-cards tbody td[data-label]::before {
+        content: attr(data-label);
+        display: block;
+        font-size: 10.5px;
+        font-weight: 800;
+        letter-spacing: .04em;
+        text-transform: uppercase;
+        color: #64748b;
+        margin-bottom: 2px;
+    }
+    .tabela-mobile-cards tbody td[style*="white-space: nowrap"] { white-space: normal !important; }
+    .tabela-mobile-cards tbody td .btn-action { min-height: 44px; }
+    .tabela-mobile-cards .empty-row td { text-align: center !important; }
+    .tabela-mobile-cards input[type="checkbox"],
+    .filters-inline input[type="checkbox"] { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
+
+    /* Categorias / unidades: tabelas curtas seguem em cartões */
+    .list-card { margin-top: 12px; }
+
+    /* Cotação: catálogo em cartões e painel logo abaixo */
+    .cotacao-wrapper { overflow: visible; }
+    .cotacao-layout { grid-template-columns: 1fr; height: auto; }
+    .cotacao-catalogo { height: auto; }
+    .cotacao-painel { height: auto; max-height: none; }
+    .cot-campos { max-height: none; overflow: visible; }
+    .cot-campo-duplo { grid-template-columns: 1fr; }
+    .cot-lista { max-height: 40vh; overflow-y: auto; }
+    .cot-painel-footer { position: sticky; bottom: 0; background: #f8fafc; z-index: 3; }
+
+    /* Entrada NF: tabela rolável, rodapé de confirmação sempre alcançável */
+    .nf-wrapper { gap: 10px; overflow: visible; }
+    .nf-title-row { flex-direction: column; }
+    .nf-resumo { grid-template-columns: 1fr 1fr; }
+    .nf-toolbar { flex-direction: column; }
+    .nf-table-scroll { max-height: 58vh; }
+    .nf-table { min-width: 1080px; }
+    .nf-table th:first-child,
+    .nf-table td:first-child {
+        position: sticky;
+        left: 0;
+        z-index: 2;
+        background: #fff;
+        box-shadow: 1px 0 0 #cbd5e1;
+    }
+    .nf-table thead th:first-child { background: #f1f5f9; z-index: 3; }
+    .nf-confirmar {
+        position: sticky;
+        bottom: 0;
+        z-index: 20;
+        background: #fff;
+        border: 1px solid #cbd5e1;
+        box-shadow: 0 -8px 22px rgba(15, 23, 42, .12);
+        padding: 12px;
+        padding-bottom: calc(12px + env(safe-area-inset-bottom));
+        margin-top: 6px;
+    }
+    .nf-confirmar .btn-action { width: 100%; min-height: 48px; }
+    .nf-select, .nf-qtd, .nf-preco, .nf-un-sel { font-size: 16px !important; min-height: 44px; }
+    .nf-vinculo { min-width: 240px; }
+    .nf-dados-modal { width: 100%; max-width: none; height: 100dvh; max-height: 100dvh; }
+    .nf-dados-grid { grid-template-columns: 1fr; }
+    .nf-dados-campo input { font-size: 16px !important; min-height: 44px; }
+
+    /* Fornecedores: lista e detalhe empilhados */
+    .forn-grid { grid-template-columns: 1fr; }
+    .forn-lista-scroll { max-height: none; }
+    .forn-detalhe-scroll { max-height: none; }
+    .forn-lista-panel, .forn-detalhe-panel { padding: 10px; }
+
+    /* Abas do cadastro roláveis */
+    .tabs { overflow-x: auto; flex-wrap: nowrap; }
+    .tab-btn { flex: 0 0 auto; padding: 10px 14px; }
+
+    /* Modais: tela inteira, corpo rolável, topo/rodapé fixos */
+    .modal-overlay { padding: 0 !important; align-items: stretch !important; justify-content: stretch !important; }
+    .modal-content {
+        width: 100% !important;
+        max-width: none !important;
+        height: 100dvh !important;
+        max-height: 100dvh !important;
+        border-radius: 0 !important;
+        border: 0 !important;
+        display: flex !important;
+        flex-direction: column !important;
+        overflow: hidden !important;
+    }
+    .modal-content > form {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        flex: 1 1 auto;
+        overflow: hidden;
+    }
+    .modal-header {
+        flex: none;
+        position: sticky;
+        top: 0;
+        z-index: 4;
+        padding: 12px 14px;
+        padding-top: calc(12px + env(safe-area-inset-top));
+    }
+    .modal-body {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        padding: 14px;
+    }
+    .modal-footer {
+        flex: none;
+        position: sticky;
+        bottom: 0;
+        z-index: 4;
+        padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+        flex-wrap: wrap;
+    }
+    .modal-footer .btn-action { flex: 1 1 140px; justify-content: center; min-height: 48px; }
+    .modal-preview { font-size: 12px; line-height: 1.45; }
+
+    .toast-container {
+        left: 12px;
+        right: 12px;
+        bottom: calc(12px + env(safe-area-inset-bottom));
+    }
+    .toast { font-size: 13px; }
+    .sync-badge.sync-flutuante {
+        min-height: 44px;
+        padding: 10px 14px;
+        font-size: 12px;
+        bottom: calc(12px + env(safe-area-inset-bottom));
+        right: 12px;
+    }
+
+    .app-footer { display: none; }
+}
+
+@media screen and (max-width: 640px) {
+    .app-container { padding: 6px 8px calc(8px + env(safe-area-inset-bottom)); }
+    .header-brand h1 { font-size: 13px; }
+    .nav-btn { padding: 8px 10px; font-size: 11.5px; }
+    .nav-btn svg { width: 15px; height: 15px; }
+    .dashboard-grid { gap: 8px; }
+    .dash-card { padding: 12px; }
+    .nf-resumo { grid-template-columns: 1fr; }
+    .nf-resumo-card strong { font-size: 14px; }
+    .nf-table-scroll { max-height: 52vh; }
+    .tabela-mobile-cards tbody td { padding: 6px 10px !important; }
+    .cot-painel-footer { padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
+    .backup-actions { gap: 8px; }
+}

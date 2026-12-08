@@ -358,6 +358,43 @@
   }
 
   /* ------------------------------------------------------------------ */
+  /* Faixa de diagnóstico (fonte de dados da abertura)                   */
+  /* ------------------------------------------------------------------ */
+  function garantirAviso() {
+    let aviso = document.getElementById('sync-aviso');
+    if (aviso) return aviso;
+    aviso = document.createElement('div');
+    aviso.id = 'sync-aviso';
+    aviso.className = 'sync-aviso';
+    aviso.setAttribute('role', 'status');
+    aviso.setAttribute('aria-live', 'polite');
+    const topo = document.querySelector('.app-topbar') || document.querySelector('header');
+    if (topo && topo.parentNode) topo.parentNode.insertBefore(aviso, topo.nextSibling);
+    else document.body.insertBefore(aviso, document.body.firstChild);
+    return aviso;
+  }
+
+  /** Mostra (ou limpa, com mensagem vazia) a faixa de diagnóstico da fonte
+   *  de dados. tipos: 'info' | 'aviso' | 'erro'. */
+  function avisarFonteDeDados(mensagem, tipo) {
+    const aviso = garantirAviso();
+    if (!aviso) return;
+    const texto = String(mensagem === undefined || mensagem === null ? '' : mensagem).trim();
+    if (!texto) {
+      aviso.className = 'sync-aviso hidden';
+      aviso.innerHTML = '';
+      return;
+    }
+    const classe = tipo === 'erro' ? 'sync-aviso-erro' : (tipo === 'aviso' ? 'sync-aviso-alerta' : 'sync-aviso-info');
+    aviso.className = 'sync-aviso ' + classe;
+    const icone = tipo === 'erro' ? 'fa-triangle-exclamation' : (tipo === 'aviso' ? 'fa-cloud' : 'fa-circle-info');
+    aviso.innerHTML =
+      '<i class="fa-solid ' + icone + '"></i>' +
+      '<span class="sync-aviso-texto">' + escapar(texto) + '</span>' +
+      '<button type="button" class="sync-aviso-acao" onclick="window.location.reload()">Tentar novamente</button>';
+  }
+
+  /* ------------------------------------------------------------------ */
   /* Integração com o cabeçalho                                          */
   /* ------------------------------------------------------------------ */
   function iniciar() {
@@ -380,6 +417,7 @@
   }
 
   window.SincronizacaoVisao = { atualizarSelo: atualizarSelo, abrir: abrirConferenciaSincronizacao };
+  window.avisarFonteDeDados = avisarFonteDeDados;
   window.abrirConferenciaSincronizacao = abrirConferenciaSincronizacao;
   window.fecharConferenciaSincronizacao = fecharConferenciaSincronizacao;
   window.recarregarConferenciaSincronizacao = recarregarConferenciaSincronizacao;

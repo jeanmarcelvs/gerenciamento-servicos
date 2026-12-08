@@ -353,15 +353,15 @@ function renderizarCatalogoCotacao() {
         const tituloHistorico = historico.map(r => [r.texto, r.fornecedor, r.documentoNumero ? 'Nº ' + r.documentoNumero : ''].filter(Boolean).join(' — ')).join('\n');
         return `
             <tr class="${marcado ? 'cot-selecionada' : ''}">
-                <td class="text-center">
+                <td data-label="Selecionar" class="text-center">
                     <input type="checkbox" ${marcado ? 'checked' : ''} onchange="alternarItemCotacao(${item.id}, this.checked)" aria-label="Incluir ${Util.esc(item.desc)}">
                 </td>
-                <td><strong>#${item.id}</strong></td>
-                <td>${Util.esc(item.desc)}${original && original !== item.desc ? `<div style="font-size:9px;color:${originalSuspeita ? '#b91c1c' : '#64748b'};line-height:1.3;" title="${Util.esc(tituloHistorico || original)}">${originalSuspeita ? '⚠ ' : ''}Original: ${Util.esc(original)}${historico.length > 1 ? ` (${historico.length})` : ''}</div>` : ''}${listaCodigos.length ? `<div class="cot-codigos-fornecedor">${listaCodigos.slice(0, 3).map(c => `<span>${Util.esc(c)}</span>`).join('')}</div>` : ''}</td>
-                <td>${Util.esc(item.categoria)}</td>
-                <td class="text-center">${Util.esc(item.un)}</td>
-                <td class="text-center ${critico ? 'txt-warning' : ''}">${Util.num(item.qtdEstoque)}</td>
-                <td class="text-center">
+                <td data-label="Código"><strong>#${item.id}</strong></td>
+                <td data-label="Material">${Util.esc(item.desc)}${original && original !== item.desc ? `<div style="font-size:9px;color:${originalSuspeita ? '#b91c1c' : '#64748b'};line-height:1.3;" title="${Util.esc(tituloHistorico || original)}">${originalSuspeita ? '⚠ ' : ''}Original: ${Util.esc(original)}${historico.length > 1 ? ` (${historico.length})` : ''}</div>` : ''}${listaCodigos.length ? `<div class="cot-codigos-fornecedor">${listaCodigos.slice(0, 3).map(c => `<span>${Util.esc(c)}</span>`).join('')}</div>` : ''}</td>
+                <td data-label="Categoria">${Util.esc(item.categoria)}</td>
+                <td data-label="UN" class="text-center">${Util.esc(item.un)}</td>
+                <td data-label="Estoque" class="text-center ${critico ? 'txt-warning' : ''}">${Util.num(item.qtdEstoque)}</td>
+                <td data-label="Qtd. para cotar" class="text-center">
                     <input type="number" class="cot-qtd" step="any" min="0" value="${marcado ? itemCot.qtd : ''}"
                         placeholder="—" ${marcado ? '' : 'disabled'}
                         onchange="alterarQtdCatalogo('m${item.id}', this.value)">

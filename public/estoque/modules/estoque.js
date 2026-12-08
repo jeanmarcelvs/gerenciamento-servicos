@@ -93,15 +93,15 @@ function renderizarTabelaEstoque() {
         const tituloHistorico = historico.map(r => [r.texto, r.fornecedor, r.documentoNumero ? 'Nº ' + r.documentoNumero : '', r.data].filter(Boolean).join(' — ')).join('\n');
         return `
             <tr>
-                <td><strong>#${item.id}</strong></td>
-                <td>${Util.esc(item.desc)}${original && original !== item.desc ? `<div style="font-size:9px;color:${originalSuspeita ? '#b91c1c' : '#64748b'};line-height:1.3;margin-top:2px;" title="${Util.esc(tituloHistorico || original)}">${originalSuspeita ? '⚠ ' : ''}Nota: ${Util.esc(original)}${historico.length > 1 ? ` <span style="color:#334155;">(${historico.length})</span>` : ''}</div>` : ''}</td>
-                <td>${Util.esc(item.categoria)}</td>
-                <td class="text-center">${Util.esc(item.un)}</td>
-                <td class="text-right">${Util.moeda(item.precoUnitario)}</td>
-                <td class="text-center"><strong>${Util.num(item.qtdEstoque)}</strong></td>
-                <td class="text-right">${Util.moeda(item.precoUnitario * item.qtdEstoque)}</td>
-                <td class="text-center"><span class="badge ${st.classe}">${st.texto}</span></td>
-                <td class="text-center" style="white-space: nowrap;">
+                <td data-label="Código"><strong>#${item.id}</strong></td>
+                <td data-label="Material">${Util.esc(item.desc)}${original && original !== item.desc ? `<div style="font-size:9px;color:${originalSuspeita ? '#b91c1c' : '#64748b'};line-height:1.3;margin-top:2px;" title="${Util.esc(tituloHistorico || original)}">${originalSuspeita ? '⚠ ' : ''}Nota: ${Util.esc(original)}${historico.length > 1 ? ` <span style="color:#334155;">(${historico.length})</span>` : ''}</div>` : ''}</td>
+                <td data-label="Categoria">${Util.esc(item.categoria)}</td>
+                <td class="text-center" data-label="UN">${Util.esc(item.un)}</td>
+                <td class="text-right" data-label="Preço unit.">${Util.moeda(item.precoUnitario)}</td>
+                <td class="text-center" data-label="Qtd. em estoque"><strong>${Util.num(item.qtdEstoque)}</strong></td>
+                <td class="text-right" data-label="Total">${Util.moeda(item.precoUnitario * item.qtdEstoque)}</td>
+                <td class="text-center" data-label="Status"><span class="badge ${st.classe}">${st.texto}</span></td>
+                <td class="text-center" data-label="Ações" style="white-space: nowrap;">
                     <button class="btn-action btn-warning btn-sm" onclick="abrirModalMovimentacao(${item.id})">Movimentar</button>
                     <button class="btn-action btn-outline btn-sm" onclick="adicionarMaterialAoCotacao(${item.id})" title="Adicionar este material à lista de cotação">Cotar</button>
                     <button class="btn-action btn-secondary btn-sm" onclick="editarMaterial(${item.id})">Editar</button>

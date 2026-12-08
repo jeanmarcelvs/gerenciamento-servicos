@@ -73,9 +73,34 @@ function carregarDadosArmazenados() {
   return { lista: [], origem: 'vazio' };
 }
 
-function salvarEstado() {
+function salvarEstado(opcoes) {
+  const opts = opcoes || {};
   atribuirCodigosMinimalistas();
   garantirOrdemPrioridade();
+
+  /* TRAVA ANTI-ZERAMENTO ---------------------------------------------
+   * Gravar uma lista vazia por cima de um cache com registros só é legítimo
+   * quando o usuário apagou de fato (ou quando a origem é explícita).
+   * Na inicialização — e em qualquer estado vazio acidental (cache limpo,
+   * armazenamento bloqueado, bootstrap atrasado) — não sobrescreve nada. */
+  if (opts.origem === 'inicializacao' && !estado.dadosClientes.length) {
+    let existentes = null;
+    try { existentes = gerenciadorArmazenamento.obterItem(CHAVE_PRINCIPAL); } catch (_) {}
+    let quantidade = 0;
+    if (existentes) {
+      try {
+        const analisado = JSON.parse(existentes);
+        quantidade = Array.isArray(analisado) ? analisado.length : 0;
+      } catch (_) { quantidade = 0; }
+    }
+    if (quantidade > 0) {
+      console.warn('[Persistência] Gravação de estado vazio bloqueada na inicialização: o cache tem ' +
+        quantidade + ' cadastro(s). Nada foi sobrescrito.');
+      return false;
+    }
+    return false;
+  }
+
   const gravou = gerenciadorArmazenamento.salvarItem(CHAVE_PRINCIPAL, JSON.stringify(estado.dadosClientes));
   if (gravou) {
     gerenciadorArmazenamento.salvarItem(CHAVE_DA_VERSAO, String(VERSAO_DOS_DADOS));
@@ -90,7 +115,7 @@ function salvarEstado() {
     } catch (erro) {
       console.warn('Falha ao agendar sincronização dos cadastros:', erro);
     }
-  } else if (!estado.avisoFalhaGravacaoExibido) {
+  } else if (!estado.avisoFalhaGravacaoExibido && opts.origem !== 'inicializacao') {
     estado.avisoFalhaGravacaoExibido = true;
     alert('ATENÇÃO: não foi possível salvar os dados neste navegador (armazenamento cheio ou bloqueado). Exporte um backup agora (botão de download) para não perder alterações.');
   }

@@ -254,6 +254,7 @@ function construirCartaoKanban(cliente, chaveColuna, semAtividades = false) {
         <div class="flex items-center gap-1">${botaoDatas}${botaoNota}${botaoEstoque}</div>
         <div class="flex items-center gap-1">${botaoNovaTarefa}${botaoAvancar}</div>
       </div>
+      ${htmlAcoesMoveis('registro', cliente.id, '')}
     </div>
   </div>`;
 }
@@ -389,6 +390,7 @@ function construirCartaoTarefa(cliente, tarefa, chaveColuna) {
         <div class="flex items-center gap-1">${botaoDatas}${botaoNota}${botaoEstoque}</div>
         <div class="flex items-center gap-1 flex-wrap justify-end">${botaoConcluirInstalacao}${botaoAvancar}</div>
       </div>
+      ${htmlAcoesMoveis('tarefa', cliente.id, tarefa.id)}
     </div>
   </div>`;
 }
@@ -461,6 +463,7 @@ function construirCartaoResumoInstalacao(cliente, chaveColuna) {
       <div class="flex items-center gap-1">${botaoGerenciar}</div>
       <div class="flex items-center gap-1 flex-wrap justify-end">${botaoNovaTarefa}${botaoReabrir}</div>
     </div>
+    ${htmlAcoesMoveis('registro', cliente.id, '')}
   </div>`;
 }
 
@@ -511,6 +514,24 @@ function htmlBotaoDeNota(entidade, chaveColuna, clienteId, tarefaId) {
   }" title="${escaparAtributo(dica)}"><i class="fa-regular fa-note-sticky"></i>${total ? `<span>${total}</span>` : ''}</button>`;
 }
 
+/* Ações exclusivas do celular: o arrastar-e-soltar não funciona bem ao toque,
+   então cada cartão ganha um botão "Mover" (seletor de etapa) e um atalho para
+   abrir/editar o registro — sem alterar as regras de conclusão/reabertura. */
+function htmlAcoesMoveis(tipo, clienteId, tarefaId) {
+  return `<div class="kb-mobile-actions">
+    <button type="button" class="kb-mobile-btn kb-mobile-btn-primary"
+            onclick="event.stopPropagation();abrirModalMoverMobile('${tipo}','${clienteId}','${tarefaId || ''}')"
+            aria-label="Mover para outra etapa">
+      <i class="fa-solid fa-arrow-right-arrow-left"></i> Mover
+    </button>
+    <button type="button" class="kb-mobile-btn"
+            onclick="event.stopPropagation();abrirTelaGerenciamento('${clienteId}','${tarefaId || ''}')"
+            aria-label="Abrir e editar este cartão">
+      <i class="fa-solid fa-pen-to-square"></i> Abrir
+    </button>
+  </div>`;
+}
+
 function htmlBotaoDeDatas(clienteId, tarefaId) {
   return `<button type="button" onclick="event.stopPropagation();abrirModalEditarDatas('${clienteId}','${tarefaId || ''}')" class="kb-note-btn" title="Alterar datas (retroativo — requer senha)"><i class="fa-regular fa-calendar-days"></i></button>`;
 }
@@ -538,6 +559,7 @@ function htmlBotaoDeEstoque(clienteId, tarefaId) {
     htmlBotaoDeDatas,
     htmlBotaoDeEstoque,
     htmlBadgeTipoTarefa,
+    htmlAcoesMoveis,
     htmlBotaoDeNota,
     htmlContadoresTarefas,
     htmlDatasDoCartao,

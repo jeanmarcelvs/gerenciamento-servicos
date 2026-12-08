@@ -38,18 +38,31 @@
   <!-- Topo fixo: cabeçalho de destaque + navegação compacta -->
   <div class="app-topbar no-print">
   <header class="app-header">
-    <div class="max-w-7xl mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
-      <div class="flex items-center gap-3">
+    <div class="max-w-7xl mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 header-inner">
+      <!-- Gatilho da gaveta de menu (somente telas <= 768 px) -->
+      <button id="btn-mobile-menu" type="button" class="btn btn-icon mobile-menu-btn"
+              onclick="alternarMenuMobile()" aria-label="Abrir menu de ações" aria-expanded="false"
+              aria-controls="header-actions">
+        <i class="fa-solid fa-bars"></i>
+      </button>
+
+      <div class="flex items-center gap-3 header-brand">
         <div class="app-logo">
           <i class="fa-solid fa-bolt text-sm"></i>
         </div>
-        <div>
-          <h1 class="font-semibold text-sm tracking-tight text-zinc-900">Quadro de Controle de Obras & Serviços</h1>
+        <div class="min-w-0">
+          <h1 class="font-semibold text-sm tracking-tight text-zinc-900">Quadro de Controle de Obras &amp; Serviços</h1>
           <p class="text-xs text-zinc-500">Jean Marcel — Engenheiro Eletricista</p>
         </div>
       </div>
 
-      <div class="flex items-center flex-wrap gap-2">
+      <div id="header-actions" class="header-actions flex items-center flex-wrap gap-2">
+        <div class="mobile-menu-head">
+          <span><i class="fa-solid fa-sliders mr-2"></i>Menu e ações</span>
+          <button type="button" class="btn btn-icon" onclick="fecharMenuMobile()" aria-label="Fechar menu">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
         <!-- Selo de sincronização D1 (clique abre a conferência de divergências) -->
         <button id="sync-badge" type="button" class="btn btn-tonal sync-badge" title="Sincronização D1">
           <span class="sync-dot"></span>
@@ -112,15 +125,16 @@
           <i class="fa-solid fa-file-pdf text-zinc-400"></i>
           <span>Relatório</span>
         </button>
-        <button onclick="exportarDadosJSON()" class="btn btn-icon" title="Exportar Backup completo (obras + estoque) em JSON">
-          <i class="fa-solid fa-download"></i>
+        <button onclick="exportarDadosJSON()" class="btn btn-icon" title="Exportar Backup completo (obras + estoque) em JSON" aria-label="Exportar backup completo em JSON">
+          <i class="fa-solid fa-download"></i><span class="mobile-action-label">Backup</span>
         </button>
-        <label class="btn btn-icon cursor-pointer" title="Importar Backup completo (JSON)">
-          <i class="fa-solid fa-upload"></i>
+        <label class="btn btn-icon cursor-pointer" title="Importar Backup completo (JSON)" aria-label="Importar backup completo em JSON">
+          <i class="fa-solid fa-upload"></i><span class="mobile-action-label">Importar</span>
           <input type="file" id="import-file-input" accept=".json" onchange="importarDadosJSON(event)" class="hidden">
         </label>
       </div>
     </div>
+    <div id="mobile-menu-backdrop" class="mobile-menu-backdrop" onclick="fecharMenuMobile()" aria-hidden="true"></div>
   </header>
 
   <!-- Navegação por Abas Principais — rótulos curtos e ícones compactos -->
@@ -147,6 +161,11 @@
     </div>
   </nav>
   </div>
+
+  <!-- Faixa de diagnóstico da fonte de dados (preenchida por
+       js/visao/sincronizacao.js e js/controlador/aplicacao.js).
+       Fica oculta quando o D1 responde normalmente. -->
+  <div id="sync-aviso" class="sync-aviso hidden" role="status" aria-live="polite"></div>
 
   <!-- Main Container -->
   <main class="flex-1 max-w-7xl w-full mx-auto px-4 py-5 print-container space-y-5">
@@ -316,6 +335,7 @@
           <span class="text-zinc-400">Clique em qualquer item para editar.</span>
         </div>
       </div>
+      <p class="dica-rolagem"><i class="fa-solid fa-arrows-left-right"></i> Deslize o gráfico para o lado; a coluna de tarefas fica fixa.</p>
       <div class="gantt-wrap"><div id="gantt-chart"></div></div>
       <div id="gantt-nodate"></div>
     </div>
