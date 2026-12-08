@@ -40,6 +40,16 @@ function autorizado(request, env) {
 /* ---------------- Rotas ---------------- */
 async function rotearApi(request, env, url) {
   const metodo = request.method === 'HEAD' ? 'GET' : request.method;
+  /* Aceita tanto o binding "DB" (padrão do projeto) quanto o nome gerado
+     pelo `wrangler d1 create` ("gerenciamento_servicos"). Normaliza em env.DB
+     para que todos os módulos da API usem o mesmo nome. */
+  if (!env.DB && env.gerenciamento_servicos) {
+    try { env.DB = env.gerenciamento_servicos; } catch (_) {}
+  }
+  const db = env.DB;
+  if (!db) {
+    return respostaErro(500, 'Binding do D1 ausente. Configure d1_databases (binding: "DB") no wrangler.jsonc.');
+  }
   const segmentos = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
   // segmentos[0] === 'api'
 
@@ -59,7 +69,7 @@ async function rotearApi(request, env, url) {
     }
     if (req.method !== 'GET') return respostaErro(405, 'Use GET em /api/health.');
     return tratarErros(async () => {
-      const linha = await buscar(env.DB, 'SELECT 1 AS ok');
+      const linha = await buscar(db, 'SELECT 1 AS ok');
       return json({
         ok: !!linha,
         d1: linha ? 'ok' : 'indisponivel',
@@ -78,10 +88,10 @@ async function rotearApi(request, env, url) {
     if (req.method !== 'GET') return respostaErro(405, 'Use GET em /api/bootstrap.');
     return tratarErros(async () => {
       const [clientes, estoque, versaoApp, versaoDados] = await Promise.all([
-        carregarClientes(env.DB),
-        carregarEstoque(env.DB),
-        lerMeta(env.DB, 'app.versao', ''),
-        lerMeta(env.DB, 'schema.app', '')
+        carregarClientes(db),
+        carregarEstoque(db),
+        lerMeta(db, 'app.versao', ''),
+        lerMeta(db, 'schema.app', '')
       ]);
       return json({
         clientes,

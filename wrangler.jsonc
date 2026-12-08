@@ -13,14 +13,16 @@
     "binding": "ASSETS"
   },
 
-  // Banco D1. O database_id NÃO é inventado: copie o valor devolvido por
-  //   npx wrangler d1 create gerenciamento-servicos
-  // e cole no lugar de SUBSTITUIR_PELO_ID_DO_D1.
+  // Banco D1 já criado na conta.
+  // O binding é o NOME DA VARIÁVEL usada no código (env.DB). Ele não precisa
+  // ser igual ao database_name; se mudar o binding aqui, é preciso trocar
+  // env.DB no Worker. O retorno do CLI usa outro binding (gerenciamento_servicos),
+  // mas mantemos DB para o código continuar funcionando.
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "gerenciamento-servicos",
-      "database_id": "SUBSTITUIR_PELO_ID_DO_D1",
+      "database_id": "01246c96-116d-4751-afa9-de6f2926ea1e",
       "migrations_dir": "migrations"
     }
   ],
