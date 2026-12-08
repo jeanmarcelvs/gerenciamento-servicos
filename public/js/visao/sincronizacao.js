@@ -136,6 +136,8 @@
           '<button type="button" class="sync-btn" id="sync-btn-recarregar" onclick="recarregarConferenciaSincronizacao()">' +
             '<i class="fa-solid fa-rotate"></i> Recarregar conferência</button>' +
           '<div class="sync-modal-acoes">' +
+            '<button type="button" class="sync-btn" onclick="fecharConferenciaSincronizacao();abrirConferenciaEstoque()">' +
+              '<i class="fa-solid fa-scale-balanced"></i> Conferência de estoque por material</button>' +
             '<button type="button" class="sync-btn sync-btn-primario" id="sync-btn-enviar" onclick="enviarDiferencasSincronizacao()">' +
               '<i class="fa-solid fa-arrow-up-from-bracket"></i> Enviar diferenças locais para o D1</button>' +
             '<button type="button" class="sync-btn sync-btn-perigo" id="sync-btn-baixar" onclick="baixarD1Sincronizacao()">' +

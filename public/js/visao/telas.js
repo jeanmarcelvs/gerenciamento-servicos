@@ -32,7 +32,7 @@ function alternarAba(idAba) {
   if (idAba !== 'manage') {
     estado.abaAnteriorAtiva = idAba;
   }
-  ['overview', 'table', 'gantt', 'schedule', 'stock', 'stockmov', 'manage'].forEach(aba => {
+  ['overview', 'table', 'gantt', 'schedule', 'stock', 'stockmov', 'manage', 'conferencia'].forEach(aba => {
     const conteudo = document.getElementById('tab-content-' + aba);
     if (conteudo) conteudo.classList.add('hidden');
     const botao = document.getElementById('nav-tab-' + aba);
@@ -60,7 +60,7 @@ function alternarAba(idAba) {
 
   /* Barra inferior do celular: espelha a aba ativa. "Movimentos" acende
      Estoque, porque no mobile ele vive dentro dessa aba. */
-  const abaDaBarra = idAba === 'stockmov' ? 'stock' : idAba;
+  const abaDaBarra = idAba === 'stockmov' || idAba === 'conferencia' ? 'stock' : idAba;
   document.querySelectorAll('#mobile-bottom-nav .mbn-item').forEach(botao => {
     const ativa = botao.getAttribute('data-aba') === abaDaBarra;
     botao.classList.toggle('mbn-ativo', ativa);
@@ -69,6 +69,8 @@ function alternarAba(idAba) {
   });
   document.body.classList.toggle('aba-manage-ativa', idAba === 'manage');
   document.body.classList.toggle('aba-table-ativa', idAba === 'table');
+  document.body.classList.toggle('aba-conferencia-ativa', idAba === 'conferencia');
+  document.body.classList.toggle('aba-stockmov-ativa', idAba === 'stockmov');
 
   if (idAba === 'stock') {
     garantirIframeEstoque();

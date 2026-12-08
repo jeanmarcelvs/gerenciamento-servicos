@@ -14,7 +14,7 @@ Object.assign(Visao, (() => {
   const {
     ROTULOS_TIPO, CLASSES_TIPO, listarCategorias, listarMateriais, movimentosDoContexto,
     movimentosDoRegistroCompleto, obterBase, obterMaterial, resumirMovimentos, rotuloOrigem,
-    valorDoMovimento, variacaoDoMovimento
+    valorDoMovimento, variacaoDoMovimento, ehEntradaSemVinculo
   } = EstoqueIntegracao;
   const abrirTelaGerenciamento = (...args) => Visao.abrirTelaGerenciamento(...args);
   const estado = Estado;
@@ -33,6 +33,10 @@ Object.assign(Visao, (() => {
 
   function chipOrigem(classe) {
     return `<span class="kb-chip border ${CLASSES_ORIGEM[classe]}">${ROTULOS_ORIGEM[classe]}</span>`;
+  }
+
+  function chipContagem() {
+    return '<span class="kb-chip stock-chip-contagem"><i class="fa-solid fa-calculator"></i> Contagem (sem vínculo)</span>';
   }
 
   function contextoDoEstoque() {
@@ -683,6 +687,8 @@ Object.assign(Visao, (() => {
       const campo = document.getElementById(id);
       if (campo) campo.value = valor;
     });
+    const incluir = document.getElementById('stock-report-include-counts');
+    if (incluir) incluir.checked = !!filtros.incluirContagens;
   }
 
   function lerFiltrosRelatorioEstoque() {
@@ -690,6 +696,7 @@ Object.assign(Visao, (() => {
       const campo = document.getElementById(id);
       return campo ? campo.value : '';
     };
+    const anterior = estado.estoqueFiltrosRelatorio || {};
     estado.estoqueFiltrosRelatorio = {
       de: valor('stock-report-from'),
       ate: valor('stock-report-to'),
@@ -697,9 +704,22 @@ Object.assign(Visao, (() => {
       origem: valor('stock-report-origin'),
       categoria: valor('stock-report-category'),
       materialId: valor('stock-report-material'),
-      termo: valor('stock-report-search').trim()
+      termo: valor('stock-report-search').trim(),
+      incluirContagens: !!(document.getElementById('stock-report-include-counts') || {}).checked,
+      apenasContagens: !!anterior.apenasContagens
     };
     return estado.estoqueFiltrosRelatorio;
+  }
+
+  function alternarIncluirContagensRelatorioEstoque(ativo) {
+    estado.estoqueFiltrosRelatorio.incluirContagens = !!ativo;
+    estado.estoqueFiltrosRelatorio.apenasContagens = false;
+    renderizarRelatorioEstoque(false);
+  }
+
+  function alternarVerContagensRelatorioEstoque() {
+    estado.estoqueFiltrosRelatorio.apenasContagens = !estado.estoqueFiltrosRelatorio.apenasContagens;
+    renderizarRelatorioEstoque(false);
   }
 
   function renderizarRelatorioEstoque(forcarFiltros) {
@@ -708,22 +728,39 @@ Object.assign(Visao, (() => {
     if (forcarFiltros !== false) preencherFiltrosRelatorioEstoque();
 
     const relatorio = EstoqueIntegracao.gerarRelatorio(estado.estoqueFiltrosRelatorio);
-    const { lista, resumo, porAtividade, porMaterial, porId } = relatorio;
+    const { listaDetalhe, resumo, contagens, contagensResumo, estoqueAtual, incluirContagens, apenasContagens, porAtividade, porMaterial, porId } = relatorio;
 
     const filtrosAtivos = Object.entries(estado.estoqueFiltrosRelatorio)
-      .filter(([, v]) => v !== '')
+      .filter(([k, v]) => v !== '' && k !== 'apenasContagens' && k !== 'incluirContagens')
       .map(([k, v]) => `${k}=${v}`).join(' · ');
 
     const htmlResumo = `
-      <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5">
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
         <div class="p-3 rounded-lg border border-zinc-200 bg-white"><span class="block text-[10px] font-bold uppercase text-zinc-500">Lançamentos</span><strong class="text-lg font-mono">${resumo.lancamentos}</strong></div>
         <div class="p-3 rounded-lg border border-zinc-200 bg-white"><span class="block text-[10px] font-bold uppercase text-zinc-500">Itens</span><strong class="text-lg font-mono">${resumo.itens}</strong></div>
         <div class="p-3 rounded-lg border border-zinc-200 bg-white"><span class="block text-[10px] font-bold uppercase text-zinc-500">Quantidade</span><strong class="text-lg font-mono">${formatarNumero(resumo.quantidade)}</strong></div>
-        <div class="p-3 rounded-lg border border-zinc-200 bg-white"><span class="block text-[10px] font-bold uppercase text-zinc-500">Valor total</span><strong class="text-lg font-mono">${formatarMoeda(resumo.valor)}</strong></div>
+        <div class="p-3 rounded-lg border border-zinc-200 bg-white stock-value-card">
+          <span class="block text-[10px] font-bold uppercase text-zinc-500">Valor total movimentado</span>
+          <strong class="text-lg font-mono">${formatarMoeda(resumo.valor)}</strong>
+          <span class="stock-stock-ref"><i class="fa-solid fa-warehouse"></i> Em estoque: <b>${formatarMoeda(estoqueAtual.valor)}</b> · ${formatarNumero(estoqueAtual.quantidade)} un.</span>
+        </div>
         <div class="p-3 rounded-lg border border-zinc-200 bg-white border-l-2 border-l-emerald-500"><span class="block text-[10px] font-bold uppercase text-zinc-500">Entradas</span><strong class="text-lg font-mono text-zinc-900">${formatarMoeda(resumo.entradas.valor)}</strong><span class="block text-[10px] text-zinc-500">${formatarNumero(resumo.entradas.qtd)} un.</span></div>
         <div class="p-3 rounded-lg border border-zinc-200 bg-white border-l-2 border-l-rose-500"><span class="block text-[10px] font-bold uppercase text-zinc-500">Saídas</span><strong class="text-lg font-mono text-zinc-900">${formatarMoeda(resumo.saidas.valor)}</strong><span class="block text-[10px] text-zinc-500">${formatarNumero(resumo.saidas.qtd)} un.</span></div>
         <div class="p-3 rounded-lg border border-zinc-200 bg-white border-l-2 border-l-slate-400"><span class="block text-[10px] font-bold uppercase text-zinc-500">Interno (saídas)</span><strong class="text-lg font-mono text-zinc-900">${formatarMoeda(resumo.interno.valor)}</strong><span class="block text-[10px] text-zinc-500">${formatarNumero(resumo.interno.qtd)} un. · total mov. ${formatarMoeda(resumo.internoTotal.valor)}</span></div>
         <div class="p-3 rounded-lg border border-zinc-200 bg-white border-l-2 border-l-amber-500"><span class="block text-[10px] font-bold uppercase text-zinc-500">Externo (saídas)</span><strong class="text-lg font-mono text-zinc-900">${formatarMoeda(resumo.externo.valor)}</strong><span class="block text-[10px] text-zinc-500">${formatarNumero(resumo.externo.qtd)} un. · total mov. ${formatarMoeda(resumo.externoTotal.valor)}</span></div>
+      </div>
+      <div class="stock-count-note ${incluirContagens ? 'stock-count-included' : ''}">
+        <div class="stock-count-note-main">
+          <i class="fa-solid fa-calculator"></i>
+          <div>
+            <strong>Contagens sem vínculo ${incluirContagens ? '(incluídas nos totais)' : '(excluídas dos totais)'}</strong>
+            <span>${contagens.length} lançamento(s) · ${formatarNumero(contagensResumo.quantidade)} un. · ${formatarMoeda(contagensResumo.valor)}</span>
+            <small>Entradas antigas de contagem, lançadas como ENTRADA sem nota/instalação/atividade. Devem ser tratadas como AJUSTE.</small>
+          </div>
+        </div>
+        <button type="button" class="stock-count-link" onclick="alternarVerContagensRelatorioEstoque()">
+          <i class="fa-solid ${apenasContagens ? 'fa-arrow-left' : 'fa-list'}"></i> ${apenasContagens ? 'Voltar ao relatório' : 'Ver quais'}
+        </button>
       </div>`;
 
     const linhasAtividade = porAtividade.slice(0, 12).map(item => `
@@ -743,14 +780,15 @@ Object.assign(Visao, (() => {
         <td class="p-2 text-right text-xs font-mono font-bold">${formatarMoeda(item.valor)}</td>
       </tr>`).join('') || '<tr><td colspan="4" class="p-3 text-xs text-zinc-400 italic">Sem movimentações no período.</td></tr>';
 
-    const linhasTabela = lista.map(mov => {
+    const linhasTabela = listaDetalhe.map(mov => {
       const classe = EstoqueIntegracao.classificacaoDoMovimento(mov);
       const material = porId.get(mov.materialId);
+      const ehContagem = ehEntradaSemVinculo(mov);
       return `
-        <tr class="border-b border-zinc-100 hover:bg-zinc-50/70">
+        <tr class="border-b border-zinc-100 hover:bg-zinc-50/70 ${ehContagem ? 'stock-row-contagem' : ''}">
           <td class="p-2.5 text-[11px] font-mono whitespace-nowrap">${formatarParaDDMMAAAA(String(mov.data).slice(0, 10))} ${new Date(mov.data).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</td>
           <td class="p-2.5 text-[11px] text-zinc-600">${escaparAtributo(mov.desc)}<br><span class="text-[10px] text-zinc-400">${material ? escaparAtributo(material.categoria) + ' · ' + escaparAtributo(material.un) : ''}${mov.grupoId ? ' · grupo ' + escaparAtributo(mov.grupoId.slice(-6)) : ''}</span></td>
-          <td class="p-2.5 text-xs">${escaparAttOrigem(mov)}${chipOrigem(classe)}</td>
+          <td class="p-2.5 text-xs">${ehContagem ? chipContagem() : escaparAttOrigem(mov) + chipOrigem(classe)}</td>
           <td class="p-2.5 text-center">${chipTipo(mov.tipo)}</td>
           <td class="p-2.5 text-right text-xs font-mono">${formatarNumero(Math.abs(variacaoDoMovimento(mov)))}</td>
           <td class="p-2.5 text-right text-xs font-mono">${formatarMoeda(EstoqueIntegracao.valorDoMovimento(mov, porId))}</td>
@@ -778,8 +816,8 @@ Object.assign(Visao, (() => {
       </div>
       <div class="bg-white rounded-xl border border-zinc-200 overflow-hidden">
         <div class="flex flex-wrap items-center justify-between gap-2 p-3 border-b border-zinc-100">
-          <h3 class="text-xs font-bold uppercase text-zinc-600"><i class="fa-solid fa-list mr-1.5 text-zinc-400"></i> Movimentações detalhadas (${lista.length})</h3>
-          <span class="text-[10px] text-zinc-400">${filtrosAtivos ? 'Filtros: ' + escaparAtributo(filtrosAtivos) : 'Sem filtros'}</span>
+          <h3 class="text-xs font-bold uppercase text-zinc-600"><i class="fa-solid fa-list mr-1.5 text-zinc-400"></i> Movimentações detalhadas (${listaDetalhe.length})${apenasContagens ? ' — contagens sem vínculo' : ''}</h3>
+          <span class="text-[10px] text-zinc-400">${filtrosAtivos ? 'Filtros: ' + escaparAtributo(filtrosAtivos) : 'Sem filtros'} · Contagens: ${incluirContagens ? 'incluídas' : 'excluídas'}</span>
         </div>
         <div class="overflow-x-auto">
           <table class="w-full text-left">
@@ -950,6 +988,11 @@ Object.assign(Visao, (() => {
             <p class="text-[11px] text-zinc-500 mt-0.5">Complete, filtrável por período, serviço interno/externo, atividade e material. Valores calculados pelo preço unitário do material no lançamento.</p>
           </div>
           <div class="flex items-center gap-2 flex-wrap">
+            <button type="button" onclick="abrirConferenciaEstoque()" class="btn btn-tonal" title="Comparar o estoque local com o D1"><i class="fa-solid fa-scale-balanced text-zinc-400"></i><span>Conferência de estoque</span></button>
+            <label class="stock-toggle-counts" title="Entradas antigas de contagem, sem nota/instalação/atividade">
+              <input type="checkbox" id="stock-report-include-counts" onchange="alternarIncluirContagensRelatorioEstoque(this.checked)">
+              <span>Incluir entradas sem vínculo (contagens)</span>
+            </label>
             <button type="button" onclick="limparFiltrosRelatorioEstoque()" class="chip-status">Limpar filtros</button>
             <button type="button" onclick="exportarRelatorioEstoqueCSV()" class="btn btn-tonal"><i class="fa-solid fa-file-csv text-zinc-400"></i><span>CSV</span></button>
             <button type="button" onclick="imprimirRelatorioEstoque()" class="btn btn-primary"><i class="fa-solid fa-print"></i><span>Imprimir / PDF</span></button>
@@ -1018,6 +1061,8 @@ Object.assign(Visao, (() => {
   return {
     abrirModalMovimentacaoEstoque,
     abrirResultadosMateriaisEstoque,
+    alternarIncluirContagensRelatorioEstoque,
+    alternarVerContagensRelatorioEstoque,
     aplicarObservacaoRapidaEstoque,
     atualizarPreviewDoModal,
     definirQuantidadeMovimentacaoEstoque,
@@ -1034,7 +1079,7 @@ Object.assign(Visao, (() => {
     filtrarMateriaisMovimentacaoEstoque: preencherMateriaisDoModal,
     lerFiltrosRelatorioEstoque,
     limparFiltrosRelatorioEstoque: () => {
-      estado.estoqueFiltrosRelatorio = { de: '', ate: '', tipo: '', origem: '', categoria: '', materialId: '', termo: '' };
+      estado.estoqueFiltrosRelatorio = { de: '', ate: '', tipo: '', origem: '', categoria: '', materialId: '', termo: '', incluirContagens: false, apenasContagens: false };
       renderizarRelatorioEstoque();
     },
     preencherFiltrosRelatorioEstoque,

@@ -165,6 +165,119 @@ Capturas novas: `lista-mobile-recolhida.png`, `filtros-mobile-aberto.png`, `kanb
 
 ---
 
+## 1.9 Conferência de estoque local × D1 (v4)
+
+### Por que o backup diverge do D1 — causa confirmada
+
+1. **O D1 trata movimentações como histórico imutável.** Em `src/api/estoque.js`, `TIPOS_MOVIMENTACAO` inclui `EXCLUSAO`/`CADASTRO`, mas a rota de item de movimentação sempre devolve `405`:
+   ```js
+   // src/api/estoque.js (linhas 468–475)
+   export function movimentacaoImutavel(request) {
+     return json({ erro: 'Movimentações de estoque são histórico e não podem ser alteradas nem excluídas pela API. Registre um novo ajuste.' }, 405, ...);
+   }
+   ```
+2. **Excluir no navegador só altera o cache local.** Em `public/estoque/js/db.js` (`excluirMovimentacao` / `limparHistorico`), o lançamento é removido de `db.movimentacoes` e uma cópia vai para `db.exclusoes`; nada é enviado ao D1.
+3. **A sincronização só envia movimentações novas.** Em `public/js/modelo/sincronizacao.js`, a coleção é declarada como `somenteNovos: true`:
+   ```js
+   { chave: 'movimentacoes', rotulo: 'Movimentações', tipoChave: 'id', somenteNovos: true }
+   ```
+   No diff, `if (meta.somenteNovos) { if (efetiva[chave] === undefined) alterados.push(item); }` — itens apagados localmente nunca geram operação de delete. Logo, o D1 mantém entradas/saídas/ajustes que o backup não mostra.
+4. **Saldo “solto”.** Remover um movimento do histórico local não recalcula a cadeia `saldoAnterior/saldoNovo` dos movimentos seguintes. Por isso o `qtdEstoque` local pode não corresponder à soma assinada visível (27 materiais no backup).
+
+**Consequência:** o D1 soma lançamentos já apagados no navegador. A solução correta não é apagar no D1 (a API não permite), e sim **criar um estorno** — um novo lançamento inverso, auditável.
+
+### Nova tela “Conferência de estoque”
+
+Acesso pela aba **Movimentos → Conferência de estoque** e também pelo modal do selo de sincronização D1. A tela:
+
+- carrega `GET /api/estoque/materiais` e `GET /api/estoque/movimentacoes?limite=5000` (rotas existentes, sem mudança no Worker);
+- compara por material: **saldo local, saldo D1, diferença, entradas/saídas/ajustes de cada lado** e contagem de movimentos;
+- sinaliza **cadeia quebrada** (soma ENTRADA − SAIDA + AJUSTE ≠ saldo) e **duplicata** (mesmo material + tipo + qtd + grupo + minuto);
+- lista movimentos **só no D1** (apagados localmente) e **só no local** (pendentes de envio), com data, tipo, quantidade, descrição e grupo;
+- oferece **“Criar estorno”** para um movimento que só existe no D1: lança o inverso via `EstoqueDB.movimentarVarios`, sem apagar o original; para AJUSTE/CADASTRO calcula o delta e registra um novo AJUSTE; para EXCLUSAO registra ENTRADA;
+- filtro **Só divergentes**, busca por material/código/categoria, seis contadores no topo, explicação em linguagem de usuário e **exportação CSV**;
+- funciona offline: se o D1 falhar, mostra o lado local, saldo D1 como “—”, banner de erro e botão Atualizar;
+- não altera a semântica de exclusão do módulo de estoque, nem o modal de movimentação v3, o iframe ou a impressão.
+
+### Diagnóstico do backup (08/12/2026)
+
+| Indicador | Valor |
+|---|---|
+| Materiais | 94 |
+| Movimentações | 128 (78 ENTRADA, 27 SAIDA, 13 AJUSTE, 10 EXCLUSAO) |
+| Registros em `exclusoes` no localStorage | 125 |
+| Materiais com soma assinada ≠ saldo | **27** |
+| EXCLUSAO com baixa real (qtd > 0) | 4 (3, 6, 10 e 30 un) |
+| Grupos de duplicatas | 2 (Cabo Azul e Vermelho, 100 un cada, grupo `nf_mxcds92d_bskr`) |
+
+Exemplos: Abraçadeira de Nylon Preta 2,5x200mm (saldo 280 × soma 200,5), Abraçadeira PVC Tipo D 1" (139 × 90), Prensa-Cabo 3/4" (13 × −2), Arruela M (40 × 0).
+
+Planilha entregue: **`divergencias-estoque-backup.xlsx`** com as abas **Materiais divergentes**, **Duplicatas**, **Movimentos EXCLUSAO** e **Resumo**.
+
+### Validação Playwright (1440×900 e 390×844)
+
+Fixture de D1: 94 materiais, 2 movimentos extras exclusivos do D1 e 1 saldo alterado em +20.
+
+- contadores: 94 materiais, 29 divergentes, 2 só no D1, 0 só no local, 27 cadeias quebradas, 2 grupos de duplicatas;
+- “Só divergentes” reduz 94 → 29 linhas; busca “cabo” retorna 9;
+- CSV baixa com 95 linhas e cabeçalho completo;
+- estorno criado no teste: 128 → 129 movimentos locais, com toast e sem apagar o D1;
+- offline: banner, status “D1 indisponível”, 94 materiais locais;
+- sem overflow horizontal; 0 erros de console no fluxo normal (o teste offline gera apenas os 503 simulados da fixture).
+- Capturas: `conferencia-estoque-desktop.png`, `conferencia-estoque-mobile.png`.
+
+---
+
+## 1.10 Relatório de movimentações — contagens sem vínculo (v5)
+
+### Regra central (modelo)
+
+`ENTRADA` **sem vínculo** passou a ser classificada como **contagem**, não como entrada operacional. A regra é central em `public/js/modelo/estoque.js` (`ehEntradaSemVinculo`) e aplicada em `filtrarMovimentos`, com os parâmetros explícitos:
+
+- `incluirContagens: false` (padrão) — remove as contagens de `lista`, `resumo`, `porAtividade` e `porMaterial`;
+- `incluirContagens: true` — comportamento antigo, inclui tudo;
+- `apenasContagens: true` — usado pelo link “Ver quais” para filtrar somente o detalhamento.
+
+O que **continua igual**: saídas, ajustes, exclusões, entradas com nota/instalação/atividade e todos os filtros (período, tipo, origem, material, busca). O `resumirMovimentos` existente foi mantido; não há lógica duplicada.
+
+Definição aplicada: `tipo === 'ENTRADA'` e origem nula, vazia ou sem `clienteId`/`tarefaId` e que não seja nota fiscal.
+
+### Números exatos (backup de 08/12/2026)
+
+| Indicador | Toggle OFF (padrão) | Toggle ON (antigo) |
+|---|---:|---:|
+| Lançamentos | **106** | **128** |
+| Itens distintos | 80 | 84 |
+| Quantidade movimentada | 4.339 un. | 5.637 un. |
+| Valor total movimentado | **R$ 16.562,82** | **R$ 26.280,98** |
+| Entradas (valor / un.) | **R$ 13.207,20** / 3.913 un. | R$ 22.925,36 / 5.211 un. |
+| Saídas | R$ 2.365,56 / 297 un. | R$ 2.365,56 / 297 un. |
+| Contagens sem vínculo | 22 lanç. · 1.298 un. · **R$ 9.718,16** | as mesmas 22, agora incluídas |
+| Estoque atual (qtd × preço) | **R$ 22.423,23** · 5.456 un. · 94 materiais | igual |
+
+> O valor das contagens (R$ 9.718,16) segue a regra já existente `valorDoMovimento` = |saldoNovo − saldoAnterior| × valor unitário (ou preço atual do material). O brief citou R$ 6.457,85 / R$ 23.020,67; esses números não fecham com a soma do arquivo. O total ON R$ 26.280,98 e o OFF R$ 16.562,82 batem com o relatório e com o card citado pelo usuário.
+
+### O que mudou na tela
+
+- **Toggle** “Incluir entradas sem vínculo (contagens)”, desligado por padrão; estado em `estado.estoqueFiltrosRelatorio.incluirContagens`, preservado entre re-renderizações e filtros.
+- **Card discreto “Contagens sem vínculo”** com nº de lançamentos, quantidade e valor; o link **“Ver quais”** troca o detalhamento para as 22 entradas, marcadas com o chip **“Contagem (sem vínculo)”**, e vira **“Voltar ao relatório”**.
+- **Card “Valor total movimentado”** com segunda linha explícita **“Em estoque: R$ 22.423,23 · 5.456 un.”**, calculada por `qtdEstoque × precoUnitario` dos 94 materiais. Fica clara a diferença entre **movimentado** e **em estoque**.
+- Cards reorganizados em 4 colunas no desktop e 2 no celular para não espremer valores.
+- **CSV** passa a usar o detalhamento filtrado, traz a primeira linha com o estado do toggle e a coluna `Contagem sem vínculo`.
+- **Impressão** usa o mesmo critério, imprime o estado das contagens e a linha de estoque atual.
+- Nada foi apagado do histórico; a regra é apenas de apresentação/cálculo.
+
+### Validação Playwright (1440×900 e 390×844)
+
+- OFF: 106 lançamentos, R$ 13.207,20 de entradas, R$ 16.562,82 de total; 22/1.298/R$ 9.718,16 na nota de contagens; referência de estoque R$ 22.423,23 · 5.456 un.
+- “Ver quais”: 22 linhas e 22 chips “Contagem (sem vínculo)”.
+- ON: 128 lançamentos e R$ 26.280,98; entradas R$ 22.925,36.
+- CSV com estado e coluna próprios; impressão com “Em estoque” e estado do toggle.
+- Sem overflow horizontal; 0 erros de console.
+- Capturas: `relatorio-mov-contagens-off.png`, `relatorio-mov-contagens-on.png`, `relatorio-mov-mobile.png`.
+
+---
+
 ## 2. Mapa de paridade funcional
 
 > Regra aplicada: nenhum `id`, `onclick` ou handler foi removido. O markup mudou de lugar, mas os contratos com o JS foram preservados.
@@ -265,6 +378,12 @@ Capturas em `files/`: `quadro-mobile.png`, `quadro-desktop.png`, `lista-mobile.p
 | `public/js/visao/painel.js` | cabeçalho de grupo condensado; filtros do Kanban com seletor de tipo no mobile |
 | `public/js/visao/estoque.js` | modal de movimentação redesenhado (combobox, steppers, lista editável, histórico em accordion, atalhos) |
 | `public/js/controlador/estoque.js` | validação de saldo, edição de quantidade na lista e novas ações do modal (sem alterar o backend) |
+| `public/js/controlador/conferencia-estoque.js` | **novo** — conferência local × D1, CSV e estorno auditável |
+| `public/js/modelo/estoque.js` | regra `ehEntradaSemVinculo`, filtro `incluirContagens`/`apenasContagens` e valor do estoque atual |
+| `public/js/visao/estoque.js` | toggle, card de contagens, card de valor movimentado × estoque e chip de contagem |
+| `public/js/controlador/estoque.js` | CSV e impressão com o critério de contagens e estado do toggle |
+| `public/js/visao/sincronizacao.js` | atalho “Conferência de estoque por material” no modal do selo D1 |
+| `public/index.html` | aba `conferencia` e script do novo controlador |
 | `public/js/visao/telas.js` | sincronização da barra inferior, painel de filtros/contador com estado de sessão, seletor de status mobile, resumo da distribuição |
 | `public/js/visao/gerenciamento.js` | template do detalhe em accordion, título/selo no cabeçalho, estado visual dos botões de status |
 

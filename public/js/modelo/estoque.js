@@ -135,6 +135,16 @@ const EstoqueIntegracao = (() => {
     return 'semVinculo';
   }
 
+  /* Entrada sem vínculo = contagem de material existente (não é compra/consumo).
+     Regra central do relatório: por padrão ela não entra nos totais. */
+  function ehEntradaSemVinculo(mov) {
+    if (!mov || String(mov.tipo || '').toUpperCase() !== 'ENTRADA') return false;
+    const origem = mov.origem;
+    if (!origem) return true;
+    if (origem.tipo === 'nota') return false;
+    return !origem.clienteId && !origem.tarefaId;
+  }
+
   function rotuloOrigem(mov) {
     const origem = mov.origem;
     if (!origem) return 'Sem vínculo';
@@ -281,8 +291,10 @@ const EstoqueIntegracao = (() => {
     const origem = filtros.origem || '';
     const categoria = filtros.categoria || '';
     const materialId = filtros.materialId ? parseInt(filtros.materialId, 10) : null;
+    const incluirContagens = filtros.incluirContagens === true || filtros.contagens === 'incluir';
+    const apenasContagens = filtros.apenasContagens === true;
 
-    const lista = movimentos.filter(mov => {
+    const base = movimentos.filter(mov => {
       if (tipo && mov.tipo !== tipo) return false;
       if (materialId && mov.materialId !== materialId) return false;
       const material = porId.get(mov.materialId);
@@ -303,7 +315,19 @@ const EstoqueIntegracao = (() => {
       return true;
     }).sort((a, b) => String(b.data).localeCompare(String(a.data)));
 
-    return { db, materiais, porId, lista };
+    const contagens = base.filter(ehEntradaSemVinculo);
+    const listaResumo = incluirContagens ? base : base.filter(mov => !ehEntradaSemVinculo(mov));
+    const listaDetalhe = apenasContagens ? contagens : listaResumo;
+
+    return {
+      db, materiais, porId,
+      lista: listaResumo,
+      listaDetalhe,
+      listaBase: base,
+      contagens,
+      incluirContagens,
+      apenasContagens
+    };
   }
 
   function agruparPor(movimentos, chaveDe) {
@@ -372,11 +396,27 @@ const EstoqueIntegracao = (() => {
 
   function gerarRelatorio(filtros = {}) {
     const dados = filtrarMovimentos(filtros);
+    const estoqueAtual = valorDoEstoqueAtual();
     return {
       ...dados,
       resumo: resumirMovimentos(dados.lista),
+      contagensResumo: resumirMovimentos(dados.contagens),
       porAtividade: agruparPorAtividade(dados.lista),
-      porMaterial: agruparPorMaterial(dados.lista)
+      porMaterial: agruparPorMaterial(dados.lista),
+      estoqueAtual
+    };
+  }
+
+  /** Valor do estoque atual pela quantidade e preço unitário vigentes. */
+  function valorDoEstoqueAtual() {
+    const { materiais } = obterDados();
+    const total = materiais.reduce((soma, material) => {
+      return soma + (Number(material.qtdEstoque) || 0) * (Number(material.precoUnitario) || 0);
+    }, 0);
+    return {
+      itens: materiais.length,
+      quantidade: arredondar(materiais.reduce((soma, material) => soma + (Number(material.qtdEstoque) || 0), 0)),
+      valor: arredondar(total)
     };
   }
 
@@ -396,6 +436,7 @@ const EstoqueIntegracao = (() => {
     classificacaoDoMovimento,
     contarMovimentosDoContexto,
     criarOrigem,
+    ehEntradaSemVinculo,
     dataLocalISO,
     excluirAjustes,
     filtrarMovimentos,
@@ -412,6 +453,7 @@ const EstoqueIntegracao = (() => {
     resumirMovimentos,
     rotuloOrigem,
     valorDoMovimento,
+    valorDoEstoqueAtual,
     valorUnitarioDoMovimento,
     variacaoDoMovimento,
   };

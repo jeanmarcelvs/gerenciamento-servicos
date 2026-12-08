@@ -325,17 +325,19 @@ Object.assign(Controlador, (() => {
 
   function exportarRelatorioEstoqueCSV() {
     const relatorio = EstoqueIntegracao.gerarRelatorio(estado.estoqueFiltrosRelatorio);
-    const { lista, porId } = relatorio;
-    if (!lista.length) {
+    const { listaDetalhe, porId, incluirContagens } = relatorio;
+    if (!listaDetalhe.length) {
       Visao.exibirAviso('Não há movimentações para exportar com os filtros atuais.');
       return;
     }
 
-    const linhas = [[
-      'Data/Hora', 'Cód. Material', 'Material', 'Categoria', 'UN', 'Origem/Serviço',
-      'Natureza', 'Tipo', 'Quantidade movimentada', 'Valor (R$)', 'Saldo anterior', 'Saldo novo', 'Observação'
-    ]];
-    lista.forEach(mov => {
+    const linhas = [
+      [`Relatório de movimentações — contagens sem vínculo: ${incluirContagens ? 'INCLUÍDAS' : 'EXCLUÍDAS'}${relatorio.apenasContagens ? ' (detalhamento somente de contagens)' : ''}`],
+      [],
+      ['Data/Hora', 'Cód. Material', 'Material', 'Categoria', 'UN', 'Origem/Serviço',
+        'Natureza', 'Tipo', 'Contagem sem vínculo', 'Quantidade movimentada', 'Valor (R$)', 'Saldo anterior', 'Saldo novo', 'Observação']
+    ];
+    listaDetalhe.forEach(mov => {
       const material = porId.get(mov.materialId);
       const classe = classificacaoDoMovimento(mov);
       linhas.push([
@@ -347,6 +349,7 @@ Object.assign(Controlador, (() => {
         rotuloOrigem(mov),
         classe === 'interno' ? 'Serviço interno' : classe === 'externo' ? 'Obra externa' : classe === 'nota' ? 'Nota fiscal' : 'Sem vínculo',
         ROTULOS_TIPO[mov.tipo] || mov.tipo,
+        EstoqueIntegracao.ehEntradaSemVinculo(mov) ? 'SIM' : 'NÃO',
         String(Math.abs(variacaoDoMovimento(mov))).replace('.', ','),
         valorDoMovimento(mov, porId).toFixed(2).replace('.', ','),
         String(mov.saldoAnterior).replace('.', ','),
@@ -390,16 +393,18 @@ Object.assign(Controlador, (() => {
       if (material) partes.push('Material: ' + material.desc);
     }
     if (f.termo) partes.push('Busca: ' + f.termo);
-    return partes.length ? partes.join(' · ') : 'Sem filtros (todos os lançamentos)';
+    partes.push('Contagens sem vínculo: ' + (f.incluirContagens ? 'incluídas' : 'excluídas'));
+    if (f.apenasContagens) partes.push('Detalhamento: somente contagens');
+    return partes.length ? partes.join(' · ') : 'Sem filtros';
   }
 
   function imprimirRelatorioEstoque() {
     const relatorio = EstoqueIntegracao.gerarRelatorio(estado.estoqueFiltrosRelatorio);
-    const { lista, resumo, porId } = relatorio;
+    const { listaDetalhe, resumo, porId, estoqueAtual, incluirContagens, contagens } = relatorio;
     const area = document.getElementById('print-stock-report');
     if (!area) return;
 
-    const linhas = lista.map(mov => {
+    const linhas = listaDetalhe.map(mov => {
       const material = porId.get(mov.materialId);
       const classe = classificacaoDoMovimento(mov);
       return `<tr>
@@ -424,7 +429,7 @@ Object.assign(Controlador, (() => {
           </div>
           <div style="text-align:right; font-size:8pt; color:#475569;">
             <div>Gerado em ${formatarParaDDMMAAAA(obterDataHoje())}</div>
-            <div>${lista.length} lançamento(s)</div>
+            <div>${listaDetalhe.length} lançamento(s) · contagens sem vínculo ${incluirContagens ? 'incluídas' : 'excluídas'}</div>
           </div>
         </div>
 
@@ -433,7 +438,7 @@ Object.assign(Controlador, (() => {
             <td style="border:1px solid #cbd5e1; padding:5px;"><strong>Lançamentos</strong><br>${resumo.lancamentos}</td>
             <td style="border:1px solid #cbd5e1; padding:5px;"><strong>Itens</strong><br>${resumo.itens}</td>
             <td style="border:1px solid #cbd5e1; padding:5px;"><strong>Quantidade</strong><br>${formatarNumero(resumo.quantidade)}</td>
-            <td style="border:1px solid #cbd5e1; padding:5px;"><strong>Valor total</strong><br>${formatarMoeda(resumo.valor)}</td>
+            <td style="border:1px solid #cbd5e1; padding:5px;"><strong>Valor total movimentado</strong><br>${formatarMoeda(resumo.valor)}<br><span style="font-size:7pt;color:#64748b;">Em estoque: ${formatarMoeda(estoqueAtual.valor)} · ${formatarNumero(estoqueAtual.quantidade)} un.</span></td>
             <td style="border:1px solid #cbd5e1; padding:5px;"><strong>Saídas internas</strong><br>${formatarMoeda(resumo.interno.valor)}</td>
             <td style="border:1px solid #cbd5e1; padding:5px;"><strong>Saídas externas</strong><br>${formatarMoeda(resumo.externo.valor)}</td>
           </tr>
@@ -455,6 +460,9 @@ Object.assign(Controlador, (() => {
           <tbody>${linhas || '<tr><td colspan="8" style="border:1px solid #cbd5e1; padding:8px; text-align:center;">Nenhum lançamento com os filtros atuais.</td></tr>'}</tbody>
         </table>
 
+        <p style="margin-top:8px; font-size:7.5pt; color:#64748b;">
+          Contagens sem vínculo: ${contagens.length} lançamento(s) · ${formatarNumero(relatorio.contagensResumo.quantidade)} un. · ${formatarMoeda(relatorio.contagensResumo.valor)} — ${incluirContagens ? 'incluídas nos totais acima' : 'excluídas dos totais acima'}.
+        </p>
         <p style="margin-top:12px; font-size:7.5pt; color:#64748b; text-align:center; border-top:1px solid #cbd5e1; padding-top:6px;">
           Relatório de Estoque — Quadro de Controle de Obras &amp; Serviços · Eng. Eletricista Jean Marcel (CREA-AL 021480154-3)
         </p>
