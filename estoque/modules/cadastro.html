@@ -1,0 +1,132 @@
+<div class="module-wrapper scroll-y">
+    <div class="tabs">
+        <button type="button" class="tab-btn active" data-tab="material" onclick="abrirAbaCadastro('material')">Material</button>
+        <button type="button" class="tab-btn" data-tab="categorias" onclick="abrirAbaCadastro('categorias')">Categorias</button>
+        <button type="button" class="tab-btn" data-tab="unidades" onclick="abrirAbaCadastro('unidades')">Unidades de Medida</button>
+    </div>
+
+    <!-- ABA: MATERIAL -->
+    <div id="abaMaterial" class="tab-pane">
+        <div class="card-panel shadow-sm">
+            <h2 id="formTitle" class="card-title">Cadastrar Novo Material</h2>
+            <p class="card-sub" id="formSub">O cadastro não altera o saldo. Entradas, saídas e ajustes são feitos exclusivamente em “Movimentar”. O estoque mínimo permanece configurável aqui.</p>
+            <form id="materialForm" onsubmit="salvarMaterialCadastro(event)">
+                <input type="hidden" id="materialId">
+
+                <div class="form-grid">
+                    <div class="form-group span-2">
+                        <label for="descricao">Descrição Técnica do Material</label>
+                        <input type="text" id="descricao" placeholder="Ex: Cabo Flexível 2,5mm² Azul 750V (SIL)" required>
+                    </div>
+                    <div class="form-group span-2">
+                        <label for="descricaoOriginal">Descrição de nota de entrada (opcional)</label>
+                        <input type="text" id="descricaoOriginal" maxlength="160" placeholder="Texto exato da nota, orçamento ou pedido de compra">
+                        <small class="card-sub" id="descricaoOriginalInfo" style="margin:4px 0 0;">Opcional. Registra manualmente o texto usado pelo fornecedor. A descrição do catálogo acima continua sendo a principal; o histórico só é gravado ao salvar este material.</small>
+                        <div id="historicoDescricoesMaterial" style="display:none;margin-top:6px;"></div>
+                    </div>
+                    <div class="form-group">
+                        <label for="categoria">Categoria / Tipo</label>
+                        <select id="categoria" required></select>
+                        <button type="button" class="link-btn" onclick="abrirAbaCadastro('categorias')">+ Gerenciar categorias</button>
+                    </div>
+                    <div class="form-group">
+                        <label for="unidade">Unidade de Medida</label>
+                        <select id="unidade" required></select>
+                        <button type="button" class="link-btn" onclick="abrirAbaCadastro('unidades')">+ Gerenciar unidades</button>
+                    </div>
+                    <div class="form-group">
+                        <label for="precoUnitario">Preço Unitário (R$)</label>
+                        <input type="number" id="precoUnitario" step="0.01" min="0" placeholder="0,00" required>
+                    </div>
+                    <div class="form-group">
+                        <label id="lblQtdEstoque" for="qtdEstoque">Saldo Atual (somente leitura)</label>
+                        <input type="number" id="qtdEstoque" step="any" min="0" placeholder="0" readonly style="background-color: #f1f5f9; cursor: not-allowed;">
+                        <button type="button" class="link-btn" id="btnMovimentarCadastro" onclick="movimentarMaterialDoCadastro()" style="display:none;">Movimentar estoque deste material</button>
+                    </div>
+                    <div class="form-group">
+                        <label for="qtdMinima">Estoque Mínimo de Alerta</label>
+                        <input type="number" id="qtdMinima" step="any" min="0" placeholder="5" value="5" required>
+                    </div>
+                </div>
+
+                <div class="form-buttons">
+                    <button type="submit" class="btn-action" id="btnSalvar">Salvar no Estoque</button>
+                    <button type="button" class="btn-action btn-secondary" id="btnCancelar" onclick="cancelarEdicaoCadastro()" style="display:none;">Cancelar Edição</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ABA: CATEGORIAS -->
+    <div id="abaCategorias" class="tab-pane" style="display:none;">
+        <div class="card-panel shadow-sm">
+            <h2 id="catTitle" class="card-title">Cadastrar Nova Categoria</h2>
+            <p class="card-sub">As categorias aparecem no cadastro de materiais e nos filtros do estoque.</p>
+            <form onsubmit="salvarCategoria(event)">
+                <input type="hidden" id="catOriginal">
+                <div class="form-grid">
+                    <div class="form-group span-2">
+                        <label for="catNome">Nome da Categoria</label>
+                        <input type="text" id="catNome" maxlength="40" placeholder="Ex: Conectores, EPIs, Carregadores..." required>
+                    </div>
+                </div>
+                <div class="form-buttons">
+                    <button type="submit" class="btn-action" id="btnSalvarCat">Adicionar Categoria</button>
+                    <button type="button" class="btn-action btn-secondary" id="btnCancelarCat" onclick="limparFormularioCategoria()" style="display:none;">Cancelar Edição</button>
+                </div>
+            </form>
+        </div>
+
+        <div class="table-scroll-wrapper list-card">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Categoria</th>
+                        <th class="text-center" style="width: 120px;">Materiais</th>
+                        <th class="text-center" style="width: 190px;">Ações</th>
+                    </tr>
+                </thead>
+                <tbody id="corpoTabelaCategorias"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- ABA: UNIDADES -->
+    <div id="abaUnidades" class="tab-pane" style="display:none;">
+        <div class="card-panel shadow-sm">
+            <h2 id="unTitle" class="card-title">Cadastrar Nova Unidade de Medida</h2>
+            <p class="card-sub">Defina a sigla usada nas tabelas (ex.: KG) e o nome por extenso (ex.: Quilograma).</p>
+            <form onsubmit="salvarUnidade(event)">
+                <input type="hidden" id="unOriginal">
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="unSigla">Sigla</label>
+                        <input type="text" id="unSigla" maxlength="6" placeholder="Ex: KG" required style="text-transform: uppercase;">
+                    </div>
+                    <div class="form-group span-2">
+                        <label for="unNome">Nome por Extenso</label>
+                        <input type="text" id="unNome" maxlength="30" placeholder="Ex: Quilograma" required>
+                    </div>
+                </div>
+                <div class="form-buttons">
+                    <button type="submit" class="btn-action" id="btnSalvarUn">Adicionar Unidade</button>
+                    <button type="button" class="btn-action btn-secondary" id="btnCancelarUn" onclick="limparFormularioUnidade()" style="display:none;">Cancelar Edição</button>
+                </div>
+            </form>
+        </div>
+
+        <div class="table-scroll-wrapper list-card">
+            <table>
+                <thead>
+                    <tr>
+                        <th style="width: 120px;">Sigla</th>
+                        <th>Nome</th>
+                        <th class="text-center" style="width: 120px;">Materiais</th>
+                        <th class="text-center" style="width: 190px;">Ações</th>
+                    </tr>
+                </thead>
+                <tbody id="corpoTabelaUnidades"></tbody>
+            </table>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,135 @@
+<div class="module-wrapper cotacao-wrapper">
+    <div class="cotacao-layout">
+        <!-- ================= CATÁLOGO DE MATERIAIS ================= -->
+        <section class="cotacao-catalogo">
+            <div class="module-header">
+                <div class="search-bar">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                    <input type="text" id="cotBusca" oninput="filtrarCatalogoCotacao()" placeholder="Buscar material por descrição, categoria ou código...">
+                </div>
+
+                <div class="filters-inline">
+                    <select id="cotFiltroCategoria" onchange="filtrarCatalogoCotacao()" aria-label="Filtrar por categoria"></select>
+                    <select id="cotFiltroStatus" onchange="filtrarCatalogoCotacao()" aria-label="Filtrar por situação">
+                        <option value="">Todos os materiais</option>
+                        <option value="abaixo">Abaixo do mínimo</option>
+                        <option value="zerado">Sem estoque</option>
+                        <option value="lista">Já na lista de cotação</option>
+                    </select>
+                    <button type="button" class="btn-action btn-outline btn-sm" onclick="limparFiltrosCotacao()">Limpar</button>
+                </div>
+
+                <div class="quick-stats-inline">
+                    <span>Exibindo: <strong id="cotExibindo">0</strong></span>
+                    <span class="sep">|</span>
+                    <span>Na lista: <strong id="cotSelecionadosTopo">0</strong></span>
+                </div>
+            </div>
+
+            <div class="table-scroll-wrapper">
+                <table id="tabelaCotacao">
+                    <thead>
+                        <tr>
+                            <th class="text-center" style="width: 40px;">
+                                <input type="checkbox" id="cotMarcarTodos" onchange="marcarTodosVisiveisCotacao(this.checked)" title="Selecionar todos os itens visíveis">
+                            </th>
+                            <th style="width: 64px;">Cód.</th>
+                            <th>Descrição Técnica do Material</th>
+                            <th style="width: 128px;">Categoria</th>
+                            <th class="text-center" style="width: 52px;">UN</th>
+                            <th class="text-center" style="width: 82px;">Estoque</th>
+                            <th class="text-center" style="width: 104px;">Qtd. p/ Cotar</th>
+                        </tr>
+                    </thead>
+                    <tbody id="corpoTabelaCotacao"></tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- ================= LISTA PARA O FORNECEDOR ================= -->
+        <aside class="cotacao-painel">
+            <div class="cot-painel-header">
+                <h2>Lista para o fornecedor <span class="cot-badge" id="cotBadgeLista">0</span></h2>
+                <button type="button" class="link-btn" onclick="limparListaCotacao()">Limpar lista</button>
+            </div>
+
+            <div class="cot-campos">
+                <div class="cot-campo-duplo">
+                    <div class="cot-campo">
+                        <label for="cotNumero">Nº da solicitação</label>
+                        <input type="text" id="cotNumero" maxlength="30" placeholder="Automático" onchange="atualizarCampoCotacao('numero', this.value)">
+                    </div>
+                    <div class="cot-campo">
+                        <label for="cotNecessidade">Necessário até</label>
+                        <input type="date" id="cotNecessidade" onchange="atualizarCampoCotacao('necessidade', this.value)">
+                    </div>
+                </div>
+                <div class="cot-campo">
+                    <label for="cotFornecedor">Fornecedor</label>
+                    <input type="text" id="cotFornecedor" maxlength="80" placeholder="Nome do fornecedor" onchange="atualizarCampoCotacao('fornecedor', this.value)">
+                </div>
+                <div class="cot-campo">
+                    <label for="cotContato">Contato (telefone / e-mail)</label>
+                    <input type="text" id="cotContato" maxlength="80" placeholder="Opcional" onchange="atualizarCampoCotacao('contato', this.value)">
+                </div>
+                <div class="cot-campo">
+                    <label for="cotObs">Observações da solicitação</label>
+                    <textarea id="cotObs" rows="2" maxlength="400" placeholder="Ex.: entregar na obra, prazo máximo de 10 dias, itens equivalentes aceitos..." onchange="atualizarCampoCotacao('obs', this.value)"></textarea>
+                </div>
+
+                <div class="cot-acoes-rapidas">
+                    <button type="button" class="btn-action btn-outline btn-sm" onclick="carregarItensEmFalta()">+ Itens em falta</button>
+                    <button type="button" class="btn-action btn-outline btn-sm" onclick="abrirFormularioAvulso()">+ Item avulso</button>
+                </div>
+
+                <div id="formAvulsoCotacao" class="cot-form-avulso" style="display:none;">
+                    <input type="text" id="avulsoDesc" maxlength="120" placeholder="Descrição do item não cadastrado">
+                    <div class="cot-avulso-linha">
+                        <input type="text" id="avulsoUn" maxlength="6" placeholder="UN" style="text-transform: uppercase; width: 62px;">
+                        <input type="number" id="avulsoQtd" step="any" min="0" placeholder="Qtd." style="width: 82px;">
+                        <button type="button" class="btn-action btn-sm" onclick="adicionarItemAvulso()">Adicionar</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="cot-lista" id="listaCotacao"></div>
+
+            <div class="cot-painel-footer">
+                <div class="cot-resumo">
+                    <span>Itens: <strong id="cotResumoItens">0</strong></span>
+                    <span>Linhas: <strong id="cotResumoLinhas">0</strong></span>
+                </div>
+                <button type="button" class="btn-action" id="btnGerarPDF" onclick="gerarPDFCotacao()">Gerar PDF (sem preços)</button>
+                <button type="button" class="btn-action btn-outline" onclick="abrirComparacaoPrecosCotacao()">Comparar preços / listas por fornecedor</button>
+                <div class="cot-botoes-secundarios">
+                    <button type="button" class="btn-action btn-secondary btn-sm" onclick="exportarCotacaoCSV()">Baixar CSV</button>
+                    <button type="button" class="btn-action btn-outline btn-sm" onclick="AppRouter.navegarPara('reposicao')">Ver reposição</button>
+                </div>
+            </div>
+        </aside>
+    </div>
+
+    <!-- Modal: comparação de preços e geração de listas por fornecedor -->
+    <div id="cotModalPrecos" class="modal-overlay" style="display:none;">
+        <div class="modal-content cot-modal-precos" style="max-width:1120px;">
+            <div class="modal-header">
+                <h3>Comparar preços e gerar listas por fornecedor</h3>
+                <button type="button" class="close-modal-btn" onclick="fecharComparacaoPrecosCotacao()" aria-label="Fechar">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p class="card-sub" style="margin-top:0;">Os preços vêm do histórico de entradas por nota fiscal e dos códigos de fornecedor. Escolha o fornecedor de cada item (o menor preço é sugerido). As listas geradas não mostram valores.</p>
+                <div class="cot-precos-acoes">
+                    <span id="cotPrecosResumo" class="cot-precos-resumo"></span>
+                    <button type="button" class="btn-action btn-outline btn-sm" onclick="renderizarComparacaoPrecos()">Atualizar</button>
+                </div>
+                <div id="cotComparacaoPrecos" class="cot-comparacao-precos"></div>
+                <div id="cotTotaisFornecedor" class="cot-totais-fornecedor"></div>
+            </div>
+            <div class="modal-footer cot-modal-precos-footer">
+                <button type="button" class="btn-action btn-outline" onclick="exportarListasPorFornecedorCSV()">Baixar CSV por fornecedor</button>
+                <button type="button" class="btn-action" onclick="gerarListasPorFornecedorPDF()">Gerar PDFs por fornecedor</button>
+                <button type="button" class="btn-action btn-secondary" onclick="fecharComparacaoPrecosCotacao()">Fechar</button>
+            </div>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,37 @@
+<div class="module-wrapper">
+    <div class="module-header">
+        <div class="quick-stats-inline">
+            <span>Itens a repor: <strong id="repTotal" class="txt-warning">0</strong></span>
+            <span class="sep">|</span>
+            <span>Sem estoque: <strong id="repZerados" class="txt-danger">0</strong></span>
+            <span class="sep">|</span>
+            <span>Custo estimado da compra: <strong id="repCusto">R$ 0,00</strong></span>
+        </div>
+        <div class="filters-inline no-print">
+            <span class="txt-muted" style="font-size:12px;">Sugestão = reposição até 2× o estoque mínimo</span>
+            <button type="button" class="btn-action btn-sm" onclick="enviarReposicaoParaCotacao()">Enviar lista para cotação</button>
+            <button type="button" class="btn-action btn-secondary btn-sm" onclick="exportarReposicaoCSV()">Exportar CSV</button>
+            <button type="button" class="btn-action btn-outline btn-sm" onclick="window.print()">Imprimir</button>
+        </div>
+    </div>
+
+    <div class="table-scroll-wrapper">
+        <table>
+            <thead>
+                <tr>
+                    <th style="width: 70px;">Cód.</th>
+                    <th>Material</th>
+                    <th>Categoria</th>
+                    <th class="text-center" style="width: 60px;">UN</th>
+                    <th class="text-center" style="width: 90px;">Estoque</th>
+                    <th class="text-center" style="width: 90px;">Mínimo</th>
+                    <th class="text-center" style="width: 100px;">Comprar</th>
+                    <th class="text-right" style="width: 130px;">Custo Est.</th>
+                    <th class="text-center" style="width: 100px;">Status</th>
+                    <th class="text-center no-print" style="width: 190px;">Ação</th>
+                </tr>
+            </thead>
+            <tbody id="corpoTabelaReposicao"></tbody>
+        </table>
+    </div>
+</div>

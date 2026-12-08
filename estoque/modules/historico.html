@@ -1,0 +1,51 @@
+<div class="module-wrapper">
+    <div class="module-header">
+        <div class="search-bar">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+            <input type="text" id="histBusca" oninput="renderizarHistorico()" placeholder="Buscar por material, código ou observação...">
+        </div>
+
+        <div class="filters-inline">
+            <select id="histTipo" onchange="renderizarHistorico()" aria-label="Filtrar por tipo">
+                <option value="">Todos os tipos</option>
+                <option value="ENTRADA">Entrada</option>
+                <option value="SAIDA">Saída</option>
+                <option value="AJUSTE">Ajuste</option>
+                <option value="CADASTRO">Cadastro</option>
+                <option value="EXCLUSAO">Exclusão</option>
+            </select>
+            <label for="histDe">De</label>
+            <input type="date" id="histDe" onchange="renderizarHistorico()">
+            <label for="histAte">Até</label>
+            <input type="date" id="histAte" onchange="renderizarHistorico()">
+            <button type="button" class="btn-action btn-outline btn-sm" onclick="limparFiltrosHistorico()">Limpar</button>
+            <button type="button" class="btn-action btn-secondary btn-sm" onclick="exportarHistoricoCSV()">Exportar CSV</button>
+            <button type="button" class="btn-action btn-outline btn-sm" onclick="limparAjustesFiltrados()" title="Remove do histórico somente AJUSTE/CADASTRO do filtro atual (não altera o saldo)">Limpar ajustes (senha)</button>
+            <button type="button" class="btn-action btn-danger btn-sm" onclick="limparHistoricoCompleto()">Apagar histórico (senha)</button>
+        </div>
+
+        <div class="quick-stats-inline">
+            <span>Exibindo: <strong id="histExibindo">0</strong> de <strong id="histTotal">0</strong></span>
+        </div>
+    </div>
+
+    <div class="table-scroll-wrapper">
+        <table>
+            <thead>
+                <tr>
+                    <th style="width: 130px;">Data / Hora</th>
+                    <th style="width: 70px;">Cód.</th>
+                    <th>Material</th>
+                    <th style="width: 190px;">Origem / Atividade</th>
+                    <th class="text-center" style="width: 100px;">Tipo</th>
+                    <th class="text-right" style="width: 100px;">Variação</th>
+                    <th class="text-right" style="width: 110px;">Valor</th>
+                    <th class="text-center" style="width: 150px;">Saldo (antes → depois)</th>
+                    <th>Observação</th>
+                    <th class="text-center" style="width: 90px;">Ações</th>
+                </tr>
+            </thead>
+            <tbody id="corpoTabelaHistorico"></tbody>
+        </table>
+    </div>
+</div>

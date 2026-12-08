@@ -1,0 +1,69 @@
+<div class="module-wrapper scroll-y">
+    <div class="dashboard-grid">
+        <div class="dash-card">
+            <span class="dash-title">Total de Itens Cadastrados</span>
+            <span class="dash-value" id="dashTotalItens">0</span>
+        </div>
+        <div class="dash-card">
+            <span class="dash-title">Valor Total em Estoque</span>
+            <span class="dash-value" id="dashValorEstoque">R$ 0,00</span>
+        </div>
+        <div class="dash-card warning">
+            <span class="dash-title">Itens Críticos / Reposição</span>
+            <span class="dash-value" id="dashItensCriticos">0</span>
+        </div>
+        <div class="dash-card danger">
+            <span class="dash-title">Itens Sem Estoque</span>
+            <span class="dash-value" id="dashItensZerados">0</span>
+        </div>
+    </div>
+
+    <div class="dash-panels">
+        <div class="card-panel">
+            <h2 class="card-title">Valor em estoque por categoria</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Categoria</th>
+                        <th class="text-center">Itens</th>
+                        <th class="text-center">Críticos</th>
+                        <th class="text-right">Valor</th>
+                    </tr>
+                </thead>
+                <tbody id="dashCategorias"></tbody>
+            </table>
+        </div>
+
+        <div class="card-panel">
+            <h2 class="card-title">Últimas movimentações</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Data</th>
+                        <th>Material</th>
+                        <th class="text-center">Tipo</th>
+                        <th class="text-right">Variação</th>
+                    </tr>
+                </thead>
+                <tbody id="dashUltimasMov"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card-panel shadow-sm" style="margin-top: 16px;">
+        <h2 class="card-title">Gerenciador de Segurança e Backup (JSON)</h2>
+        <p class="card-sub">Os dados ficam salvos apenas neste navegador. Exporte periodicamente um backup ou restaure um arquivo salvo (inclui o histórico de movimentações e a lista de cotação, com migração automática de versão).</p>
+
+        <div class="backup-actions">
+            <button class="btn-action btn-secondary" onclick="exportarBackupJSON()">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                <span>Baixar Arquivo de Backup (JSON)</span>
+            </button>
+            <label class="btn-action btn-outline">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+                <span>Restaurar Backup de JSON</span>
+                <input type="file" id="inputFileBackup" accept=".json,application/json" onchange="importarBackupJSON(event)" style="display:none;">
+            </label>
+        </div>
+    </div>
+</div>

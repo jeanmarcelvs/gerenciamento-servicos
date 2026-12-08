@@ -1,0 +1,61 @@
+<div class="module-wrapper scroll-y forn-wrapper">
+    <div class="module-header">
+        <div class="search-bar">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+            <input type="text" id="fornBusca" oninput="filtrarFornecedores()" placeholder="Buscar fornecedor, código, material ou documento...">
+        </div>
+        <div class="filters-inline">
+            <button type="button" class="btn-action btn-secondary btn-sm" onclick="exportarFornecedoresCSV()">Exportar CSV</button>
+            <button type="button" class="btn-action btn-outline btn-sm" onclick="AppRouter.navegarPara('entrada_nf')">Entrada por NF</button>
+        </div>
+        <div class="quick-stats-inline">
+            <span>Fornecedores: <strong id="fornTotal">0</strong></span>
+            <span class="sep">|</span>
+            <span>Códigos cadastrados: <strong id="fornTotalCodigos">0</strong></span>
+            <span class="sep">|</span>
+            <span>Materiais vinculados: <strong id="fornTotalMateriais">0</strong></span>
+        </div>
+    </div>
+
+    <div class="forn-grid">
+        <div class="card-panel forn-lista-panel">
+            <h2 class="card-title">Fornecedores</h2>
+            <p class="card-sub">Os fornecedores e códigos são criados automaticamente ao confirmar uma entrada por nota fiscal.</p>
+            <div class="table-scroll-wrapper forn-lista-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Fornecedor</th>
+                            <th style="width:130px;">Documento</th>
+                            <th class="text-center" style="width:80px;">Códigos</th>
+                        </tr>
+                    </thead>
+                    <tbody id="corpoTabelaFornecedores"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="card-panel forn-detalhe-panel">
+            <div id="fornDetalheCabecalho" class="forn-detalhe-cabecalho">
+                <h2 class="card-title">Códigos do fornecedor</h2>
+                <p class="card-sub">Selecione um fornecedor para ver os códigos e os materiais correspondentes.</p>
+            </div>
+            <div class="table-scroll-wrapper forn-detalhe-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Material no estoque</th>
+                            <th style="width:130px;">Código</th>
+                            <th>Descrição usada pelo fornecedor</th>
+                            <th class="text-center" style="width:70px;">UN</th>
+                            <th class="text-right" style="width:100px;">Último preço</th>
+                            <th class="text-center" style="width:110px;">Atualizado</th>
+                            <th class="text-center no-print" style="width:90px;">Ação</th>
+                        </tr>
+                    </thead>
+                    <tbody id="corpoTabelaCodigosFornecedor"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>

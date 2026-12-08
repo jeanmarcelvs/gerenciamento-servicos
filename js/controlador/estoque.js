@@ -1,0 +1,397 @@
+/* =====================================================================
+ * js/controlador/estoque.js
+ * Controlador — ações de estoque no Quadro de Obras
+ * ---------------------------------------------------------------------
+ * Monta o carrinho do modal, confirma a movimentação com origem (atividade
+ * ou instalação), exporta/imprime o relatório e avisa o módulo de estoque.
+ * ===================================================================== */
+Object.assign(Controlador, (() => {
+  'use strict';
+  const {
+    escaparAtributo, formatarMoeda, formatarNumero, formatarParaDDMMAAAA, normalizarTexto
+  } = Util;
+  const {
+    ROTULOS_TIPO, classificacaoDoMovimento, listarMateriais, obterMaterial,
+    resumirMovimentos, rotuloOrigem, variacaoDoMovimento, valorDoMovimento
+  } = EstoqueIntegracao;
+  const {
+    atualizarPreviewDoModal, fecharModalMovimentacaoEstoque, preencherMateriaisDoModal,
+    renderizarHistoricoDoModal, renderizarHistoricoEstoqueGerenciamento,
+    renderizarLinhasDoModal, renderizarRelatorioEstoque, renderizarTudo
+  } = Visao;
+  const estado = Estado;
+
+  function contextoAtualDoEstoque() {
+    if (!estado.estoqueContexto) return null;
+    const cliente = estado.dadosClientes.find(c => c.id === estado.estoqueContexto.clienteId);
+    if (!cliente) return null;
+    const tarefa = estado.estoqueContexto.tarefaId
+      ? (cliente.tasks || []).find(t => t.id === estado.estoqueContexto.tarefaId) || null
+      : null;
+    return { cliente, tarefa };
+  }
+
+  function avisarModuloEstoque() {
+    try {
+      const frame = document.getElementById('stock-frame');
+      if (frame && frame.contentWindow) {
+        frame.contentWindow.postMessage({ tipo: 'estoque-atualizado' }, '*');
+      }
+    } catch (erro) {
+      console.warn('Não foi possível avisar o módulo de estoque:', erro);
+    }
+  }
+
+  function adicionarItemMovimentacaoEstoque() {
+    const seletor = document.getElementById('stock-move-material');
+    const campoQtd = document.getElementById('stock-move-qty');
+    if (!seletor || !campoQtd) return;
+
+    const materialId = parseInt(seletor.value, 10);
+    const material = obterMaterial(materialId);
+    if (!material) {
+      Visao.exibirAviso('Selecione um material válido.');
+      return;
+    }
+    const tipo = document.getElementById('stock-move-type')?.value || 'SAIDA';
+    const qtd = Number(campoQtd.value);
+    const minimo = tipo === 'AJUSTE' ? 0 : 0.001;
+    if (!Number.isFinite(qtd) || qtd < minimo) {
+      Visao.exibirAviso(tipo === 'AJUSTE' ? 'Informe o novo saldo (zero ou maior).' : 'Informe uma quantidade maior que zero.');
+      campoQtd.focus();
+      return;
+    }
+
+    const existente = estado.estoqueLinhas.find(l => l.materialId === materialId);
+    if (existente) {
+      existente.qtd = tipo === 'AJUSTE' ? qtd : existente.qtd + qtd;
+      Visao.exibirAviso('Item já estava na lista; quantidade somada.');
+    } else {
+      estado.estoqueLinhas.push({ materialId, desc: material.desc, qtd });
+    }
+
+    campoQtd.value = '';
+    renderizarLinhasDoModal();
+    atualizarPreviewDoModal();
+    campoQtd.focus();
+  }
+
+  function removerItemMovimentacaoEstoque(indice) {
+    const posicao = parseInt(indice, 10);
+    if (!Number.isInteger(posicao) || posicao < 0 || posicao >= estado.estoqueLinhas.length) return;
+    estado.estoqueLinhas.splice(posicao, 1);
+    renderizarLinhasDoModal();
+    atualizarPreviewDoModal();
+  }
+
+  function filtrarMateriaisMovimentacaoEstoque() {
+    preencherMateriaisDoModal();
+  }
+
+  function atualizarPreviewEstoque() {
+    atualizarPreviewDoModal();
+  }
+
+  function consolidarLinhas(tipo) {
+    const mapa = new Map();
+    estado.estoqueLinhas.forEach(linha => {
+      if (!mapa.has(linha.materialId)) mapa.set(linha.materialId, { ...linha });
+      else if (tipo === 'AJUSTE') mapa.get(linha.materialId).qtd = linha.qtd;
+      else mapa.get(linha.materialId).qtd += linha.qtd;
+    });
+    return [...mapa.values()];
+  }
+
+  function confirmarMovimentacaoEstoque() {
+    const contexto = contextoAtualDoEstoque();
+    if (!contexto) {
+      Visao.exibirAviso('Contexto da atividade não encontrado.');
+      return;
+    }
+    if (!estado.estoqueLinhas.length) {
+      Visao.exibirAviso('Adicione ao menos um material à lista.');
+      return;
+    }
+
+    const tipo = document.getElementById('stock-move-type')?.value || 'SAIDA';
+    const obs = (document.getElementById('stock-move-obs')?.value || '').trim();
+    const itens = consolidarLinhas(tipo);
+
+    const resultado = EstoqueIntegracao.movimentarParaContexto(itens, tipo, obs, contexto.cliente, contexto.tarefa);
+    if (!resultado.ok) {
+      Visao.exibirAviso(resultado.erro || 'Não foi possível movimentar o estoque.');
+      return;
+    }
+
+    fecharModalMovimentacaoEstoque();
+    Visao.exibirAviso(
+      `${itens.length} item(ns) · ${ROTULOS_TIPO[tipo] || tipo} registrada(s) em ${contexto.tarefa ? 'atividade' : 'instalação'} — total ${formatarMoeda(resultado.totalValor)}.`
+    );
+    avisarModuloEstoque();
+    renderizarTudo();
+
+    if (estado.idClienteAtivo === contexto.cliente.id) {
+      renderizarHistoricoEstoqueGerenciamento(contexto.cliente);
+    }
+    const abaRelatorio = document.getElementById('tab-content-stockmov');
+    if (abaRelatorio && !abaRelatorio.classList.contains('hidden')) {
+      renderizarRelatorioEstoque(false);
+    }
+  }
+
+  function abrirModalLimpezaAjustesEstoque() {
+    const relatorio = EstoqueIntegracao.gerarRelatorio(estado.estoqueFiltrosRelatorio);
+    const ids = relatorio.lista
+      .filter(mov => mov.tipo === 'AJUSTE' || mov.tipo === 'CADASTRO')
+      .map(mov => mov.id);
+    if (!ids.length) {
+      Visao.exibirAviso('Não há lançamentos de AJUSTE ou CADASTRO no filtro atual.');
+      return;
+    }
+    abrirModalLimpezaAjustes(ids, 'filtro atual do relatório');
+  }
+
+  function abrirModalExclusaoAjusteEstoque(id) {
+    const mov = EstoqueIntegracao.obterBase().movimentacoes.find(m => m.id === parseInt(id, 10));
+    if (!mov) {
+      Visao.exibirAviso('Lançamento não encontrado.');
+      return;
+    }
+    if (mov.tipo !== 'AJUSTE' && mov.tipo !== 'CADASTRO') {
+      Visao.exibirAviso('Somente AJUSTE e CADASTRO podem ser excluídos.');
+      return;
+    }
+    abrirModalLimpezaAjustes([mov.id], 'lançamento selecionado');
+  }
+
+  function abrirModalLimpezaAjustes(ids, escopo) {
+    const base = EstoqueIntegracao.obterBase();
+    const alvo = new Set(ids.map(id => parseInt(id, 10)));
+    const movimentos = (base.movimentacoes || []).filter(mov => alvo.has(mov.id));
+    if (!movimentos.length) {
+      Visao.exibirAviso('Nenhum lançamento de AJUSTE/CADASTRO encontrado.');
+      return;
+    }
+
+    estado.estoqueAjustesParaLimpar = movimentos.map(mov => mov.id);
+    const resumo = resumirMovimentos(movimentos);
+    const modal = document.getElementById('modal-clear-adjustments');
+    if (!modal) return;
+
+    const resumoEl = document.getElementById('clear-adjust-summary');
+    if (resumoEl) {
+      resumoEl.innerHTML = `
+        <div class="flex items-center justify-between gap-2"><span class="text-zinc-600">Lançamentos de ajuste/cadastro</span><strong class="font-mono text-zinc-900">${movimentos.length}</strong></div>
+        <div class="flex items-center justify-between gap-2"><span class="text-zinc-600">Valor histórico dos lançamentos</span><strong class="font-mono text-zinc-900">${formatarMoeda(resumo.valor)}</strong></div>
+        <div class="flex items-center justify-between gap-2"><span class="text-zinc-600">Escopo</span><span class="text-zinc-700">${escaparAtributo(escopo)}</span></div>
+        <p class="text-[11px] text-zinc-500 pt-1">O saldo atual dos materiais NÃO será alterado. Apenas os lançamentos e os totais do relatório serão recalculados.</p>`;
+    }
+    const justificativa = document.getElementById('clear-adjust-justification');
+    const senha = document.getElementById('clear-adjust-password');
+    const erro = document.getElementById('clear-adjust-error');
+    if (justificativa) justificativa.value = '';
+    if (senha) senha.value = '';
+    if (erro) { erro.textContent = ''; erro.classList.add('hidden'); }
+    modal.classList.remove('hidden');
+    if (justificativa) setTimeout(() => justificativa.focus(), 50);
+  }
+
+  function fecharModalLimpezaAjustesEstoque() {
+    const modal = document.getElementById('modal-clear-adjustments');
+    if (modal) modal.classList.add('hidden');
+    estado.estoqueAjustesParaLimpar = [];
+  }
+
+  function confirmarLimpezaAjustesEstoque() {
+    const ids = estado.estoqueAjustesParaLimpar || [];
+    const justificativa = document.getElementById('clear-adjust-justification')?.value || '';
+    const senha = document.getElementById('clear-adjust-password')?.value || '';
+    const erro = document.getElementById('clear-adjust-error');
+    const mostrarErro = mensagem => {
+      if (!erro) return;
+      erro.textContent = mensagem;
+      erro.classList.remove('hidden');
+    };
+    if (erro) erro.classList.add('hidden');
+
+    if (!ids.length) return mostrarErro('Nenhum lançamento selecionado.');
+    if (!justificativa.trim()) return mostrarErro('Informe a justificativa.');
+    if (!senha) return mostrarErro('Informe a senha de autorização.');
+
+    const resultado = EstoqueIntegracao.excluirAjustes(ids, senha, justificativa);
+    if (!resultado.ok) {
+      mostrarErro(resultado.erro || 'Não foi possível excluir os ajustes.');
+      return;
+    }
+
+    fecharModalLimpezaAjustesEstoque();
+    Visao.exibirAviso(`${resultado.removidos} lançamento(s) de ajuste/cadastro excluídos. O saldo atual foi mantido.`);
+    avisarModuloEstoque();
+    renderizarTudo();
+    const abaRelatorio = document.getElementById('tab-content-stockmov');
+    if (abaRelatorio && !abaRelatorio.classList.contains('hidden')) {
+      renderizarRelatorioEstoque(false);
+    }
+    const cliente = estado.dadosClientes.find(c => c.id === estado.idClienteAtivo);
+    if (cliente) renderizarHistoricoEstoqueGerenciamento(cliente);
+  }
+
+  function aplicarFiltrosRelatorioEstoque() {
+    Visao.lerFiltrosRelatorioEstoque();
+    renderizarRelatorioEstoque(false);
+  }
+
+  function exportarRelatorioEstoqueCSV() {
+    const relatorio = EstoqueIntegracao.gerarRelatorio(estado.estoqueFiltrosRelatorio);
+    const { lista, porId } = relatorio;
+    if (!lista.length) {
+      Visao.exibirAviso('Não há movimentações para exportar com os filtros atuais.');
+      return;
+    }
+
+    const linhas = [[
+      'Data/Hora', 'Cód. Material', 'Material', 'Categoria', 'UN', 'Origem/Serviço',
+      'Natureza', 'Tipo', 'Quantidade movimentada', 'Valor (R$)', 'Saldo anterior', 'Saldo novo', 'Observação'
+    ]];
+    lista.forEach(mov => {
+      const material = porId.get(mov.materialId);
+      const classe = classificacaoDoMovimento(mov);
+      linhas.push([
+        new Date(mov.data).toLocaleString('pt-BR'),
+        mov.materialId,
+        mov.desc,
+        material ? material.categoria : '',
+        material ? material.un : '',
+        rotuloOrigem(mov),
+        classe === 'interno' ? 'Serviço interno' : classe === 'externo' ? 'Obra externa' : classe === 'nota' ? 'Nota fiscal' : 'Sem vínculo',
+        ROTULOS_TIPO[mov.tipo] || mov.tipo,
+        String(Math.abs(variacaoDoMovimento(mov))).replace('.', ','),
+        valorDoMovimento(mov, porId).toFixed(2).replace('.', ','),
+        String(mov.saldoAnterior).replace('.', ','),
+        String(mov.saldoNovo).replace('.', ','),
+        mov.obs || ''
+      ]);
+    });
+
+    const csv = '\ufeff' + linhas.map(linha => linha.map(celula => {
+      let texto = String(celula ?? '');
+      if (/^[=+\-@]/.test(texto) && !/^-?[\d.,]+$/.test(texto)) texto = "'" + texto;
+      return '"' + texto.replace(/"/g, '""') + '"';
+    }).join(';')).join('\r\n');
+
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `movimentacoes_estoque_${obterDataHoje().replaceAll('-', '')}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    Visao.exibirAviso('CSV do relatório de estoque exportado.');
+  }
+
+  function obterDataHoje() {
+    return Util.obterDataHojeISO();
+  }
+
+  function rotuloFiltrosRelatorio() {
+    const f = estado.estoqueFiltrosRelatorio;
+    const partes = [];
+    if (f.de) partes.push('De ' + formatarParaDDMMAAAA(f.de));
+    if (f.ate) partes.push('Até ' + formatarParaDDMMAAAA(f.ate));
+    if (f.tipo) partes.push('Tipo: ' + (ROTULOS_TIPO[f.tipo] || f.tipo));
+    if (f.origem) partes.push('Origem: ' + (f.origem === 'interno' ? 'Serviço interno' : f.origem === 'externo' ? 'Obra externa' : f.origem === 'nota' ? 'Nota fiscal' : 'Sem vínculo'));
+    if (f.categoria) partes.push('Categoria: ' + f.categoria);
+    if (f.materialId) {
+      const material = obterMaterial(f.materialId);
+      if (material) partes.push('Material: ' + material.desc);
+    }
+    if (f.termo) partes.push('Busca: ' + f.termo);
+    return partes.length ? partes.join(' · ') : 'Sem filtros (todos os lançamentos)';
+  }
+
+  function imprimirRelatorioEstoque() {
+    const relatorio = EstoqueIntegracao.gerarRelatorio(estado.estoqueFiltrosRelatorio);
+    const { lista, resumo, porId } = relatorio;
+    const area = document.getElementById('print-stock-report');
+    if (!area) return;
+
+    const linhas = lista.map(mov => {
+      const material = porId.get(mov.materialId);
+      const classe = classificacaoDoMovimento(mov);
+      return `<tr>
+        <td>${formatarParaDDMMAAAA(String(mov.data).slice(0, 10))}</td>
+        <td>${escaparAtributo(mov.desc)}${material ? ' <span style="color:#64748b">(' + escaparAtributo(material.un) + ')</span>' : ''}</td>
+        <td>${escaparAtributo(rotuloOrigem(mov))}<br><span style="color:#64748b">${classe === 'interno' ? 'Serviço interno' : classe === 'externo' ? 'Obra externa' : classe === 'nota' ? 'Nota fiscal' : 'Sem vínculo'}</span></td>
+        <td style="text-align:center">${escaparAtributo(ROTULOS_TIPO[mov.tipo] || mov.tipo)}</td>
+        <td style="text-align:right">${formatarNumero(Math.abs(variacaoDoMovimento(mov)))}</td>
+        <td style="text-align:right">${formatarMoeda(valorDoMovimento(mov, porId))}</td>
+        <td style="text-align:center">${formatarNumero(mov.saldoAnterior)} → ${formatarNumero(mov.saldoNovo)}</td>
+        <td>${escaparAtributo(mov.obs || '')}</td>
+      </tr>`;
+    }).join('');
+
+    area.innerHTML = `
+      <div style="font-family: Arial, Helvetica, sans-serif; color:#0f172a; padding: 6px 0;">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; border-bottom:2px solid #0f172a; padding-bottom:8px; margin-bottom:10px;">
+          <div>
+            <h1 style="font-size:16pt; margin:0;">Relatório de Movimentações de Estoque</h1>
+            <p style="font-size:9pt; margin:3px 0 0; color:#475569;">Quadro de Controle de Obras &amp; Serviços — Jean Marcel, Eng. Eletricista</p>
+            <p style="font-size:8pt; margin:2px 0 0; color:#64748b;">${escaparAtributo(rotuloFiltrosRelatorio())}</p>
+          </div>
+          <div style="text-align:right; font-size:8pt; color:#475569;">
+            <div>Gerado em ${formatarParaDDMMAAAA(obterDataHoje())}</div>
+            <div>${lista.length} lançamento(s)</div>
+          </div>
+        </div>
+
+        <table style="width:100%; border-collapse:collapse; font-size:8pt; margin-bottom:10px;">
+          <tr style="background:#f1f5f9;">
+            <td style="border:1px solid #cbd5e1; padding:5px;"><strong>Lançamentos</strong><br>${resumo.lancamentos}</td>
+            <td style="border:1px solid #cbd5e1; padding:5px;"><strong>Itens</strong><br>${resumo.itens}</td>
+            <td style="border:1px solid #cbd5e1; padding:5px;"><strong>Quantidade</strong><br>${formatarNumero(resumo.quantidade)}</td>
+            <td style="border:1px solid #cbd5e1; padding:5px;"><strong>Valor total</strong><br>${formatarMoeda(resumo.valor)}</td>
+            <td style="border:1px solid #cbd5e1; padding:5px;"><strong>Saídas internas</strong><br>${formatarMoeda(resumo.interno.valor)}</td>
+            <td style="border:1px solid #cbd5e1; padding:5px;"><strong>Saídas externas</strong><br>${formatarMoeda(resumo.externo.valor)}</td>
+          </tr>
+        </table>
+
+        <table style="width:100%; border-collapse:collapse; font-size:7.5pt;">
+          <thead>
+            <tr style="background:#e2e8f0;">
+              <th style="border:1px solid #cbd5e1; padding:4px; text-align:left;">Data</th>
+              <th style="border:1px solid #cbd5e1; padding:4px; text-align:left;">Material</th>
+              <th style="border:1px solid #cbd5e1; padding:4px; text-align:left;">Origem / Serviço</th>
+              <th style="border:1px solid #cbd5e1; padding:4px;">Tipo</th>
+              <th style="border:1px solid #cbd5e1; padding:4px; text-align:right;">Qtd.</th>
+              <th style="border:1px solid #cbd5e1; padding:4px; text-align:right;">Valor</th>
+              <th style="border:1px solid #cbd5e1; padding:4px;">Saldo</th>
+              <th style="border:1px solid #cbd5e1; padding:4px; text-align:left;">Obs.</th>
+            </tr>
+          </thead>
+          <tbody>${linhas || '<tr><td colspan="8" style="border:1px solid #cbd5e1; padding:8px; text-align:center;">Nenhum lançamento com os filtros atuais.</td></tr>'}</tbody>
+        </table>
+
+        <p style="margin-top:12px; font-size:7.5pt; color:#64748b; text-align:center; border-top:1px solid #cbd5e1; padding-top:6px;">
+          Relatório de Estoque — Quadro de Controle de Obras &amp; Serviços · Eng. Eletricista Jean Marcel (CREA-AL 021480154-3)
+        </p>
+      </div>`;
+    window.print();
+  }
+
+  return {
+    abrirModalExclusaoAjusteEstoque,
+    abrirModalLimpezaAjustesEstoque,
+    adicionarItemMovimentacaoEstoque,
+    aplicarFiltrosRelatorioEstoque,
+    confirmarLimpezaAjustesEstoque,
+    fecharModalLimpezaAjustesEstoque,
+    atualizarPreviewEstoque,
+    confirmarMovimentacaoEstoque,
+    exportarRelatorioEstoqueCSV,
+    filtrarMateriaisMovimentacaoEstoque,
+    imprimirRelatorioEstoque,
+    removerItemMovimentacaoEstoque,
+  };
+})());

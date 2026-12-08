@@ -1,0 +1,146 @@
+<div class="module-wrapper scroll-y nf-wrapper">
+    <div class="card-panel shadow-sm nf-upload-card">
+        <div class="nf-title-row">
+            <div>
+                <h2 class="card-title">Entrada por Nota Fiscal</h2>
+                <p class="card-sub">Importe XML da NF-e, DANFE em PDF, foto/scan ou CSV/TXT. O sistema lê, compara descrição, palavras, medidas, unidade e preço para sugerir os itens já cadastrados, e só movimenta o estoque depois da sua conferência.</p>
+            </div>
+            <span class="badge badge-info">Leitura assistida</span>
+        </div>
+
+        <div class="nf-drop" id="nfDrop" onclick="abrirSeletorNotaFiscal()" ondragover="arrastarSobreNotaFiscal(event)" ondragleave="sairArrasteNotaFiscal(event)" ondrop="soltarArquivoNotaFiscal(event)">
+            <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="12" y1="18" x2="12" y2="12"></line><polyline points="9 15 12 12 15 15"></polyline></svg>
+            <strong>Arraste a nota fiscal aqui ou clique para escolher</strong>
+            <span>XML NF-e · DANFE/orçamento PDF · foto/scan JPG/PNG · CSV/TXT · pode selecionar vários arquivos</span>
+            <input type="file" id="nfFile" accept=".xml,.pdf,.csv,.txt,image/*" multiple onchange="lidarArquivoNotaFiscal(event)" style="display:none;">
+        </div>
+
+        <div id="nfProgress" class="nf-progress" style="display:none;"></div>
+    </div>
+
+    <div id="nfResumo" class="nf-resumo" style="display:none;"></div>
+
+    <div id="nfItensWrap" class="card-panel shadow-sm nf-itens-card" style="display:none;">
+        <div class="nf-toolbar">
+            <div>
+                <h3 class="card-title">Itens identificados na nota</h3>
+                <p class="card-sub">Confira os vínculos automáticos, confirme as sugestões e cadastre o que ainda não existir. Nada é movimentado até você confirmar.</p>
+            </div>
+            <div class="nf-toolbar-actions">
+                <button type="button" class="btn-action btn-outline btn-sm" onclick="reanalisarNotaFiscal()">Reanalisar</button>
+                <button type="button" class="btn-action btn-secondary btn-sm" onclick="limparNotaFiscal()">Nova nota</button>
+            </div>
+        </div>
+
+        <div class="nf-table-scroll">
+            <table class="nf-table">
+                <thead>
+                    <tr>
+                        <th style="width:36px;">#</th>
+                        <th>Descrição do documento (limpa)</th>
+                        <th class="text-center" style="width:150px;">Qtd. / UN</th>
+                        <th class="text-right" style="width:105px;">Valor unit.</th>
+                        <th style="width:230px;">Qtd. de entrada</th>
+                        <th style="width:300px;">Item vinculado no estoque</th>
+                        <th class="text-center" style="width:130px;">Confiança / vínculo</th>
+                        <th class="text-center no-print" style="width:150px;">Ações</th>
+                    </tr>
+                </thead>
+                <tbody id="nfItens"></tbody>
+            </table>
+        </div>
+
+        <!-- Sugestões de unidade para o campo editável de cada linha (unidade da nota) -->
+        <datalist id="nfUnidadesNotaLista"></datalist>
+
+        <div id="nfResumoItens" class="nf-resumo-itens"></div>
+    </div>
+
+    <div id="nfConfirmar" class="card-panel shadow-sm nf-confirmar" style="display:none;">
+        <div class="nf-confirmar-info">
+            <h3 class="card-title">Conferência final</h3>
+            <p class="card-sub" id="nfConfirmarTexto">Revise todos os itens antes de dar entrada.</p>
+        </div>
+        <button type="button" id="nfBtnConfirmar" class="btn-action" onclick="confirmarEntradaNotaFiscal()">Confirmar entrada no estoque</button>
+    </div>
+
+    <div id="nfResultado" class="card-panel shadow-sm nf-resultado" style="display:none;"></div>
+
+    <!-- Modal: cadastrar item novo encontrado na nota -->
+    <div id="nfModalNovoItem" class="modal-overlay" style="display:none;">
+        <div class="modal-content" style="max-width:640px;">
+            <div class="modal-header">
+                <h3>Cadastrar item da nota</h3>
+                <button type="button" class="close-modal-btn" onclick="fecharCadastroItemNotaFiscal()" aria-label="Fechar">&times;</button>
+            </div>
+            <form id="nfFormNovoItem" onsubmit="salvarNovoItemNotaFiscal(event)">
+                <input type="hidden" id="nfNovoIndice">
+                <div class="modal-body">
+                    <div class="form-group" style="margin-bottom:12px;">
+                        <label for="nfNovoDesc">Descrição do material (catálogo)</label>
+                        <input type="text" id="nfNovoDesc" required>
+                    </div>
+                    <div class="form-group" style="margin-bottom:12px;">
+                        <label for="nfNovoDescOriginal">Descrição de nota de entrada (preservada)</label>
+                        <input type="text" id="nfNovoDescOriginal" readonly style="background-color:#f1f5f9;cursor:not-allowed;">
+                        <small class="card-sub" style="margin:4px 0 0;">O texto do fornecedor/NF fica vinculado ao histórico no commit da entrada e não é apagado ao editar a descrição do catálogo.</small>
+                    </div>
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label for="nfNovoCategoria">Categoria</label>
+                            <select id="nfNovoCategoria" required></select>
+                        </div>
+                        <div class="form-group">
+                            <label for="nfNovoUnidade">Unidade</label>
+                            <select id="nfNovoUnidade" required></select>
+                        </div>
+                        <div class="form-group">
+                            <label for="nfNovoPreco">Preço unitário (R$)</label>
+                            <input type="number" id="nfNovoPreco" step="0.01" min="0" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="nfNovoMinimo">Estoque mínimo</label>
+                            <input type="number" id="nfNovoMinimo" step="any" min="0" value="0" required>
+                        </div>
+                    </div>
+                    <p class="modal-preview">O material será cadastrado com saldo zero. A quantidade da nota será lançada somente quando você confirmar a entrada.</p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn-action btn-secondary" onclick="fecharCadastroItemNotaFiscal()">Cancelar</button>
+                    <button type="submit" class="btn-action">Cadastrar e vincular</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal: revisar descrição de nota de entrada do documento (não altera o catálogo) -->
+    <div id="nfModalDescricao" class="modal-overlay" style="display:none;">
+        <div class="modal-content" style="max-width:680px;">
+            <div class="modal-header">
+                <h3>Revisar descrição do documento</h3>
+                <button type="button" class="close-modal-btn" onclick="fecharRevisaoDescricaoNotaFiscal()" aria-label="Fechar">&times;</button>
+            </div>
+            <form id="nfFormDescricao" onsubmit="salvarRevisaoDescricaoNotaFiscal(event)">
+                <input type="hidden" id="nfDescIndice">
+                <div class="modal-body">
+                    <p class="card-sub" style="margin-top:0;">Edite apenas o texto do produto reconhecido no documento. A descrição técnica do catálogo <strong>não</strong> é alterada. O texto reconhecido originalmente fica preservado para auditoria.</p>
+                    <div class="form-group" style="margin-bottom:10px;">
+                        <label for="nfDescTexto">Descrição de nota de entrada do documento (editável)</label>
+                        <textarea id="nfDescTexto" rows="3" maxlength="160" oninput="atualizarFeedbackDescricaoNotaFiscal()" style="width:100%;resize:vertical;"></textarea>
+                        <small class="card-sub" id="nfDescContador" style="margin:4px 0 0;">0/160</small>
+                    </div>
+                    <div id="nfDescFeedback" class="nf-desc-feedback"></div>
+                    <details class="nf-linha-bruta" style="margin-top:10px;">
+                        <summary>Texto reconhecido originalmente no documento</summary>
+                        <code id="nfDescReconhecida"></code>
+                    </details>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn-action btn-outline" onclick="restaurarTextoReconhecidoDescricao()">Restaurar texto reconhecido</button>
+                    <button type="button" class="btn-action btn-secondary" onclick="fecharRevisaoDescricaoNotaFiscal()">Cancelar</button>
+                    <button type="submit" class="btn-action">Salvar revisão</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

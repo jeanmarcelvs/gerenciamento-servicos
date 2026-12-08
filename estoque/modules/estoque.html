@@ -1,0 +1,47 @@
+<div class="module-wrapper">
+    <div class="module-header">
+        <div class="search-bar">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+            <input type="text" id="inputBusca" oninput="filtrarTabelaEstoque()" placeholder="Buscar material por descrição, categoria ou código...">
+        </div>
+
+        <div class="filters-inline">
+            <select id="filtroCategoria" onchange="filtrarTabelaEstoque()" aria-label="Filtrar por categoria"></select>
+            <select id="filtroStatus" onchange="filtrarTabelaEstoque()" aria-label="Filtrar por status">
+                <option value="">Todos os status</option>
+                <option value="ok">OK</option>
+                <option value="repor">Repor</option>
+                <option value="zerado">Sem Estoque</option>
+            </select>
+            <button type="button" class="btn-action btn-outline btn-sm" onclick="limparFiltrosEstoque()">Limpar</button>
+            <button type="button" class="btn-action btn-secondary btn-sm" onclick="exportarEstoqueCSV()">Exportar CSV</button>
+        </div>
+
+        <div class="quick-stats-inline">
+            <span>Exibindo: <strong id="lblExibindo">0</strong></span>
+            <span class="sep">|</span>
+            <span>Total Itens: <strong id="lblTotalItensQuick">0</strong></span>
+            <span class="sep">|</span>
+            <span>Itens Críticos: <strong id="lblCriticosQuick" class="txt-warning">0</strong></span>
+        </div>
+    </div>
+
+    <div class="table-scroll-wrapper">
+        <table id="tabelaEstoque">
+            <thead>
+                <tr>
+                    <th class="sortable" data-sort="id" style="width: 70px;">Cód.</th>
+                    <th class="sortable" data-sort="desc">Descrição Técnica do Material</th>
+                    <th class="sortable" data-sort="categoria">Categoria</th>
+                    <th class="text-center" style="width: 60px;">UN</th>
+                    <th class="sortable text-right" data-sort="precoUnitario" style="width: 120px;">Preço Unit.</th>
+                    <th class="sortable text-center" data-sort="qtdEstoque" style="width: 100px;">Qtd. Estoque</th>
+                    <th class="sortable text-right" data-sort="total" style="width: 130px;">Total em R$</th>
+                    <th class="sortable text-center" data-sort="status" style="width: 100px;">Status</th>
+                    <th class="text-center" style="width: 275px;">Ações</th>
+                </tr>
+            </thead>
+            <tbody id="corpoTabelaEstoque"></tbody>
+        </table>
+    </div>
+</div>
