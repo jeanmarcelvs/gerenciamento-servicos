@@ -20,6 +20,7 @@ import { listarTarefas, obterTarefa, atualizarTarefa, removerTarefa } from './ap
 import {
   listarMateriais, criarMaterial, obterMaterial, atualizarMaterial, removerMaterial,
   listarMovimentacoes, criarMovimentacao, movimentacaoImutavel,
+  listarCamadas, listarCandidatasReclassificacao, reclassificarContagem, desfazerReclassificacaoContagem,
   listarFornecedores, criarFornecedor, obterFornecedor, atualizarFornecedor, removerFornecedor,
   listarUnidades, criarUnidade, obterUnidade, atualizarUnidade, removerUnidade,
   listarCategorias, criarCategoria, obterCategoria, atualizarCategoria, removerCategoria,
@@ -152,6 +153,7 @@ async function rotearApi(request, env, url) {
     const area = id;
     const chave = sub;
     const sub2 = segmentos[4] || '';
+    const sub3 = segmentos[5] || '';
 
     if (!area) return respostaErro(404, 'Informe o recurso de estoque: materiais, movimentacoes, fornecedores, unidades ou categorias.');
 
@@ -169,12 +171,32 @@ async function rotearApi(request, env, url) {
       return respostaErro(405, 'Métodos aceitos: GET, PUT, DELETE.');
     }
 
+    if (area === 'camadas') {
+      if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { Allow: 'GET' } });
+      if (req.method !== 'GET') return respostaErro(405, 'Use GET em /api/estoque/camadas.');
+      return listarCamadas(req, env);
+    }
+
     if (area === 'movimentacoes') {
       if (!chave) {
-        if (req.method === 'GET') return listarMovimentacoes(req, env);
+        if (req.method === 'GET') {
+          const url = new URL(req.url);
+          if ((url.searchParams.get('reclassificar') || '') === 'contagens') {
+            return listarCandidatasReclassificacao(req, env);
+          }
+          return listarMovimentacoes(req, env);
+        }
         if (req.method === 'POST') return criarMovimentacao(req, env);
         if (req.method === 'OPTIONS') return listarMovimentacoes(req, env);
         return respostaErro(405, 'Métodos aceitos: GET, POST.');
+      }
+      /* POST /api/estoque/movimentacoes/:id/reclassificar
+         POST /api/estoque/movimentacoes/:id/reclassificar/desfazer */
+      if (sub2 === 'reclassificar' && sub3 === 'desfazer') {
+        return desfazerReclassificacaoContagem(req, env, chave);
+      }
+      if (sub2 === 'reclassificar') {
+        return reclassificarContagem(req, env, chave);
       }
       if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { Allow: 'GET, POST' } });
       return movimentacaoImutavel(req, env);

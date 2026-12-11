@@ -3089,6 +3089,26 @@ function salvarEdicaoDadosDocumento(event) {
     Util.toast('Dados do documento atualizados. Confira o cabeçalho antes de confirmar a entrada.');
 }
 
+/* Prévia do custo médio por camadas ANTES de confirmar a entrada.
+ * Considera apenas as camadas válidas do ciclo atual e a quantidade restante;
+ * é exatamente a mesma regra aplicada na gravação (CustoMedio). */
+function nfHtmlCustoMedioLinha(linha) {
+    const material = nfMaterialDaLinha(linha);
+    if (!material || !material.id) return '';
+    const resumo = typeof EstoqueDB.obterResumoCustoMaterial === 'function'
+        ? EstoqueDB.obterResumoCustoMaterial(material.id)
+        : null;
+    const atual = resumo ? Number(resumo.custoMedio) || 0 : Number(material.precoUnitario) || 0;
+    const conv = nfConversaoDaLinha(linha);
+    const qtdEntrada = conv.fator > 0 ? nfCalcularQtdEstoque(linha.qtd, conv.fator) : Number(linha.qtd) || 0;
+    const precoUnit = conv.fator > 0 ? (Number(linha.valorUnitario) || 0) / conv.fator : (Number(linha.valorUnitario) || 0);
+    const qtdBase = resumo && !resumo.semCamadas ? Number(resumo.quantidadeCiclo) || 0 : Number(material.qtdEstoque) || 0;
+    if (!(qtdEntrada > 0) || !(precoUnit > 0)) return '<small class="nf-custo-medio nf-custo-pendente"><i class="fa-solid fa-calculator"></i> Custo médio: aguardando quantidade e preço válidos</small>';
+    const novo = (atual * qtdBase + precoUnit * qtdEntrada) / (qtdBase + qtdEntrada);
+    const seta = novo > atual + 1e-9 ? '↑' : novo < atual - 1e-9 ? '↓' : '→';
+    return `<small class="nf-custo-medio"><i class="fa-solid fa-calculator"></i> Custo médio: ${Util.moeda(atual)} <b>${seta}</b> ${Util.moeda(novo)}${resumo && resumo.camadasVencidas ? ` <span title="Camadas acima da validade têm peso zero">· ${resumo.camadasVencidas} vencida(s)</span>` : ''}</small>`;
+}
+
 function renderizarNotaFiscal() {
     const resumo = nfEl('nfResumo');
     const wrap = nfEl('nfItensWrap');
@@ -3149,6 +3169,7 @@ function renderizarNotaFiscal() {
             <td class="text-right">
                 <input type="number" class="nf-preco ${linha.precisaRevisao || linha.confiancaPreco != null && linha.confiancaPreco < 0.5 ? 'nf-campo-baixa' : ''}" step="0.01" min="0" value="${linha.valorUnitario == null ? '' : linha.valorUnitario}" placeholder="revisar" onchange="alterarValorNotaFiscal(${i}, this.value)" title="Valor unitário validado">
                 <small class="nf-total-linha">Total ${linha.total ? Util.moeda(linha.total) : '—'}</small>
+                ${nfHtmlCustoMedioLinha(linha)}
                 ${linha.inconsistente ? '<span class="nf-motivos" style="color:#b45309;font-weight:700;">⚠ total da linha divergente</span>' : ''}
                 ${linha.precisaRevisao ? '<span class="nf-motivos" style="color:#b91c1c;font-weight:700;">⚠ preço precisa de revisão</span>' : ''}
             </td>

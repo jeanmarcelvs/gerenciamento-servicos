@@ -323,6 +323,63 @@ Object.assign(Controlador, (() => {
     renderizarRelatorioEstoque(false);
   }
 
+  /* ---------------- Filtros e agrupamento do relatório (v7) ---------------- */
+  function contarFiltrosAtivos() {
+    const f = estado.estoqueFiltrosRelatorio || {};
+    const simples = ['de', 'ate', 'tipo', 'destino', 'clienteId', 'tarefaId', 'fornecedor', 'categoria', 'materialId', 'termo'];
+    return simples.filter(k => String(f[k] || '').trim() !== '').length + (f.incluirContagens ? 1 : 0) + (f.apenasContagens ? 1 : 0);
+  }
+
+  function alternarGrupoRelatorio(modo) {
+    const permitidos = ['cliente', 'atividade', 'fornecedor', 'material', 'categoria'];
+    estado.estoqueFiltrosRelatorio.agruparPor = permitidos.includes(modo) ? modo : 'cliente';
+    renderizarRelatorioEstoque(false);
+  }
+
+  function aplicarAtalhoPeriodo(dias) {
+    const fim = new Date();
+    const inicio = new Date();
+    inicio.setDate(inicio.getDate() - (Number(dias) || 0));
+    if (dias === 'mes') {
+      inicio.setDate(1);
+    }
+    const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    estado.estoqueFiltrosRelatorio.de = iso(inicio);
+    estado.estoqueFiltrosRelatorio.ate = iso(fim);
+    renderizarRelatorioEstoque(false);
+  }
+
+  function alternarPainelFiltrosEstoque(forcar) {
+    estado.estoquePainelFiltrosAberto = typeof forcar === 'boolean' ? forcar : !estado.estoquePainelFiltrosAberto;
+    const painel = document.getElementById('stock-filters-panel');
+    const botao = document.getElementById('stock-filters-toggle');
+    if (painel) painel.classList.toggle('aberto', estado.estoquePainelFiltrosAberto);
+    if (botao) botao.setAttribute('aria-expanded', String(estado.estoquePainelFiltrosAberto));
+  }
+
+  function limparFiltrosEstoque() {
+    estado.estoqueFiltrosRelatorio = {
+      de: '', ate: '', tipo: '', destino: '', origem: '', clienteId: '', tarefaId: '',
+      fornecedor: '', categoria: '', materialId: '', termo: '',
+      incluirContagens: false, apenasContagens: false,
+      agruparPor: estado.estoqueFiltrosRelatorio.agruparPor || 'cliente'
+    };
+    renderizarRelatorioEstoque();
+  }
+
+  /** Navegação ↑/↓ entre as quantidades das linhas do modal. */
+  function focarLinhaMovimentacao(indice, delta) {
+    const destino = parseInt(indice, 10) + (Number(delta) < 0 ? -1 : 1);
+    const campo = document.getElementById('stock-line-qty-' + destino);
+    if (campo) {
+      campo.focus();
+      campo.select();
+    } else {
+      const busca = document.getElementById('stock-move-search');
+      if (busca) busca.focus();
+    }
+  }
+
   function exportarRelatorioEstoqueCSV() {
     const relatorio = EstoqueIntegracao.gerarRelatorio(estado.estoqueFiltrosRelatorio);
     const { listaDetalhe, porId, incluirContagens } = relatorio;
@@ -331,12 +388,23 @@ Object.assign(Controlador, (() => {
       return;
     }
 
+    const d = relatorio.porDestino;
     const linhas = [
       [`Relatório de movimentações — contagens sem vínculo: ${incluirContagens ? 'INCLUÍDAS' : 'EXCLUÍDAS'}${relatorio.apenasContagens ? ' (detalhamento somente de contagens)' : ''}`],
+      ['TOTAL UNIFICADO', d.unificado.lancamentos, d.unificado.itens, String(d.unificado.quantidade).replace('.', ','), d.unificado.valor.toFixed(2).replace('.', ',')],
+      ['TOTAL SERVIÇOS INTERNOS', d.interno.lancamentos, d.interno.itens, String(d.interno.quantidade).replace('.', ','), d.interno.valor.toFixed(2).replace('.', ',')],
+      ['TOTAL OBRAS/SERVIÇOS EXTERNOS', d.externo.lancamentos, d.externo.itens, String(d.externo.quantidade).replace('.', ','), d.externo.valor.toFixed(2).replace('.', ',')],
+      ['TOTAL SEM DESTINO', d.semDestino.lancamentos, d.semDestino.itens, String(d.semDestino.quantidade).replace('.', ','), d.semDestino.valor.toFixed(2).replace('.', ',')],
+      ['  Entradas por nota (compras)', d.comprasNota.lancamentos, d.comprasNota.itens, String(d.comprasNota.quantidade).replace('.', ','), d.comprasNota.valor.toFixed(2).replace('.', ',')],
+      ['  Ajustes', d.ajustes.lancamentos, d.ajustes.itens, String(d.ajustes.quantidade).replace('.', ','), d.ajustes.valor.toFixed(2).replace('.', ',')],
+      ['  Exclusões', d.exclusoes.lancamentos, d.exclusoes.itens, String(d.exclusoes.quantidade).replace('.', ','), d.exclusoes.valor.toFixed(2).replace('.', ',')],
+      ['  Entradas sem vínculo / contagens', d.contagens.lancamentos, d.contagens.itens, String(d.contagens.quantidade).replace('.', ','), d.contagens.valor.toFixed(2).replace('.', ',')],
+      ['  Saídas avulsas', d.saidasAvulsas.lancamentos, d.saidasAvulsas.itens, String(d.saidasAvulsas.quantidade).replace('.', ','), d.saidasAvulsas.valor.toFixed(2).replace('.', ',')],
       [],
       ['Data/Hora', 'Cód. Material', 'Material', 'Categoria', 'UN', 'Origem/Serviço',
-        'Natureza', 'Tipo', 'Contagem sem vínculo', 'Quantidade movimentada', 'Valor (R$)', 'Saldo anterior', 'Saldo novo', 'Observação']
+        'Destino', 'Natureza', 'Tipo', 'Tipo original', 'Contagem sem vínculo', 'Quantidade movimentada', 'Valor (R$)', 'Saldo anterior', 'Saldo novo', 'Observação']
     ];
+    const rotuloDestino = c => c === 'interno' ? 'Serviço interno' : c === 'externo' ? 'Obra externa' : c === 'nota' ? 'Compra/nota' : 'Sem destino';
     listaDetalhe.forEach(mov => {
       const material = porId.get(mov.materialId);
       const classe = classificacaoDoMovimento(mov);
@@ -347,8 +415,10 @@ Object.assign(Controlador, (() => {
         material ? material.categoria : '',
         material ? material.un : '',
         rotuloOrigem(mov),
+        rotuloDestino(EstoqueIntegracao.destinoDoMovimento ? EstoqueIntegracao.destinoDoMovimento(mov) : classe),
         classe === 'interno' ? 'Serviço interno' : classe === 'externo' ? 'Obra externa' : classe === 'nota' ? 'Nota fiscal' : 'Sem vínculo',
         ROTULOS_TIPO[mov.tipo] || mov.tipo,
+        mov.tipoOriginal || '',
         EstoqueIntegracao.ehEntradaSemVinculo(mov) ? 'SIM' : 'NÃO',
         String(Math.abs(variacaoDoMovimento(mov))).replace('.', ','),
         valorDoMovimento(mov, porId).toFixed(2).replace('.', ','),
@@ -400,7 +470,7 @@ Object.assign(Controlador, (() => {
 
   function imprimirRelatorioEstoque() {
     const relatorio = EstoqueIntegracao.gerarRelatorio(estado.estoqueFiltrosRelatorio);
-    const { listaDetalhe, resumo, porId, estoqueAtual, incluirContagens, contagens } = relatorio;
+    const { listaDetalhe, resumo, porId, estoqueAtual, incluirContagens, contagens, porDestino } = relatorio;
     const area = document.getElementById('print-stock-report');
     if (!area) return;
 
@@ -433,14 +503,23 @@ Object.assign(Controlador, (() => {
           </div>
         </div>
 
-        <table style="width:100%; border-collapse:collapse; font-size:8pt; margin-bottom:10px;">
+        <table style="width:100%; border-collapse:collapse; font-size:7.5pt; margin-bottom:10px;">
           <tr style="background:#f1f5f9;">
-            <td style="border:1px solid #cbd5e1; padding:5px;"><strong>Lançamentos</strong><br>${resumo.lancamentos}</td>
-            <td style="border:1px solid #cbd5e1; padding:5px;"><strong>Itens</strong><br>${resumo.itens}</td>
-            <td style="border:1px solid #cbd5e1; padding:5px;"><strong>Quantidade</strong><br>${formatarNumero(resumo.quantidade)}</td>
-            <td style="border:1px solid #cbd5e1; padding:5px;"><strong>Valor total movimentado</strong><br>${formatarMoeda(resumo.valor)}<br><span style="font-size:7pt;color:#64748b;">Em estoque: ${formatarMoeda(estoqueAtual.valor)} · ${formatarNumero(estoqueAtual.quantidade)} un.</span></td>
-            <td style="border:1px solid #cbd5e1; padding:5px;"><strong>Saídas internas</strong><br>${formatarMoeda(resumo.interno.valor)}</td>
-            <td style="border:1px solid #cbd5e1; padding:5px;"><strong>Saídas externas</strong><br>${formatarMoeda(resumo.externo.valor)}</td>
+            <td style="border:1px solid #cbd5e1; padding:5px;"><strong>TOTAL UNIFICADO</strong><br>${formatarMoeda(porDestino.unificado.valor)}<br><span style="font-size:7pt;color:#64748b;">${porDestino.unificado.lancamentos} lanç. · ${porDestino.unificado.itens} itens · ${formatarNumero(porDestino.unificado.quantidade)} un.</span></td>
+            <td style="border:1px solid #cbd5e1; padding:5px;"><strong>Serviços internos</strong><br>${formatarMoeda(porDestino.interno.valor)}<br><span style="font-size:7pt;color:#64748b;">${porDestino.interno.lancamentos} lanç. · ${porDestino.interno.itens} itens</span></td>
+            <td style="border:1px solid #cbd5e1; padding:5px;"><strong>Obras externas</strong><br>${formatarMoeda(porDestino.externo.valor)}<br><span style="font-size:7pt;color:#64748b;">${porDestino.externo.lancamentos} lanç. · ${porDestino.externo.itens} itens</span></td>
+            <td style="border:1px solid #cbd5e1; padding:5px;"><strong>Sem destino</strong><br>${formatarMoeda(porDestino.semDestino.valor)}<br><span style="font-size:7pt;color:#64748b;">${porDestino.semDestino.lancamentos} lanç. · ${porDestino.semDestino.itens} itens</span></td>
+            <td style="border:1px solid #cbd5e1; padding:5px;"><strong>Entradas / Saídas / Ajustes</strong><br>${formatarMoeda(resumo.entradas.valor)} · ${formatarMoeda(resumo.saidas.valor)} · ${formatarMoeda(resumo.ajustes.valor)}<br><span style="font-size:7pt;color:#64748b;">Em estoque: ${formatarMoeda(estoqueAtual.valor)} · ${formatarNumero(estoqueAtual.quantidade)} un.</span></td>
+          </tr>
+        </table>
+
+        <table style="width:100%; border-collapse:collapse; font-size:7pt; margin-bottom:10px;">
+          <tr style="background:#fafafa;">
+            <td style="border:1px solid #cbd5e1; padding:4px;"><strong>Sem destino · compras por nota</strong><br>${formatarMoeda(porDestino.comprasNota.valor)}<br><span style="color:#64748b;">${porDestino.comprasNota.lancamentos} lanç. · ${formatarNumero(porDestino.comprasNota.quantidade)} un.</span></td>
+            <td style="border:1px solid #cbd5e1; padding:4px;"><strong>Sem destino · ajustes</strong><br>${formatarMoeda(porDestino.ajustes.valor)}<br><span style="color:#64748b;">${porDestino.ajustes.lancamentos} lanç. · ${formatarNumero(porDestino.ajustes.quantidade)} un.</span></td>
+            <td style="border:1px solid #cbd5e1; padding:4px;"><strong>Sem destino · exclusões</strong><br>${formatarMoeda(porDestino.exclusoes.valor)}<br><span style="color:#64748b;">${porDestino.exclusoes.lancamentos} lanç. · ${formatarNumero(porDestino.exclusoes.quantidade)} un.</span></td>
+            <td style="border:1px solid #cbd5e1; padding:4px;"><strong>Sem destino · contagens</strong><br>${formatarMoeda(porDestino.contagens.valor)}<br><span style="color:#64748b;">${porDestino.contagens.lancamentos} lanç. · ${formatarNumero(porDestino.contagens.quantidade)} un.</span></td>
+            <td style="border:1px solid #cbd5e1; padding:4px;"><strong>Sem destino · saídas avulsas</strong><br>${formatarMoeda(porDestino.saidasAvulsas.valor)}<br><span style="color:#64748b;">${porDestino.saidasAvulsas.lancamentos} lanç. · ${formatarNumero(porDestino.saidasAvulsas.quantidade)} un.</span></td>
           </tr>
         </table>
 
@@ -473,6 +552,12 @@ Object.assign(Controlador, (() => {
   return {
     abrirModalExclusaoAjusteEstoque,
     abrirModalLimpezaAjustesEstoque,
+    alternarGrupoRelatorio,
+    alternarPainelFiltrosEstoque,
+    aplicarAtalhoPeriodo,
+    contarFiltrosAtivos,
+    focarLinhaMovimentacao,
+    limparFiltrosEstoque,
     adicionarItemMovimentacaoEstoque,
     aplicarFiltrosRelatorioEstoque,
     confirmarLimpezaAjustesEstoque,

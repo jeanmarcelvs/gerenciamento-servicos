@@ -19,11 +19,13 @@ export const TIPOS_MOVIMENTACAO = ['ENTRADA', 'SAIDA', 'AJUSTE', 'CADASTRO', 'EX
 
 const CAMPOS_CONHECIDOS_MATERIAL = new Set([
   'id', 'desc', 'categoria', 'un', 'precoUnitario', 'qtdEstoque', 'qtdMinima',
-  'descricaoOriginal', 'descricoesOriginais', 'conversoes'
+  'descricaoOriginal', 'descricoesOriginais', 'conversoes',
+  'cicloCusto', 'cicloFechadoEm', 'precoAnterior', 'custoMedioEm'
 ]);
 const CAMPOS_CONHECIDOS_MOV = new Set([
   'id', 'data', 'materialId', 'desc', 'tipo', 'qtd', 'saldoAnterior', 'saldoNovo',
-  'un', 'valorUnitario', 'grupoId', 'origem', 'obs'
+  'un', 'valorUnitario', 'grupoId', 'origem', 'obs',
+  'tipoOriginal', 'reclassificadoEm', 'reclassificadoMotivo'
 ]);
 const CAMPOS_CONHECIDOS_FORNECEDOR = new Set([
   'id', 'nome', 'documento', 'nomeFantasia', 'email', 'telefone', 'municipio', 'uf',
@@ -31,7 +33,7 @@ const CAMPOS_CONHECIDOS_FORNECEDOR = new Set([
 ]);
 const CAMPOS_CONHECIDOS_PRECO = new Set([
   'id', 'fornecedorId', 'fornecedor', 'materialId', 'codigo', 'descricaoFornecedor',
-  'unFornecedor', 'preco', 'data', 'documentoId', 'documentoNumero', 'origem', 'criadoEm'
+  'unFornecedor', 'preco', 'quantidade', 'data', 'documentoId', 'documentoNumero', 'origem', 'criadoEm'
 ]);
 const CAMPOS_CONHECIDOS_CODIGO = new Set([
   'id', 'fornecedorId', 'materialId', 'codigo', 'descricaoFornecedor', 'unFornecedor',
@@ -67,7 +69,11 @@ function linhaParaMaterial(linha) {
     qtdMinima: Number(linha.qtd_minima) || 0,
     descricaoOriginal: linha.descricao_original || '',
     descricoesOriginais: lerJsonTexto(linha.descricoes_originais_json, []),
-    conversoes: lerJsonTexto(linha.conversoes_json, [])
+    conversoes: lerJsonTexto(linha.conversoes_json, []),
+    cicloCusto: Math.max(1, Number(linha.ciclo_custo) || 1),
+    cicloFechadoEm: linha.ciclo_fechado_em || '',
+    precoAnterior: Number(linha.preco_anterior) || 0,
+    custoMedioEm: linha.custo_medio_em || ''
   };
 }
 
@@ -85,7 +91,10 @@ function linhaParaMovimentacao(linha) {
     valorUnitario: Number(linha.valor_unitario) || 0,
     grupoId: linha.grupo_id || '',
     origem: lerJsonTexto(linha.origem_json, null),
-    obs: linha.obs || ''
+    obs: linha.obs || '',
+    tipoOriginal: linha.tipo_original || '',
+    reclassificadoEm: linha.reclassificado_em || '',
+    reclassificadoMotivo: linha.reclassificado_motivo || ''
   };
 }
 
@@ -118,6 +127,7 @@ function linhaParaPreco(linha) {
     descricaoFornecedor: linha.descricao_fornecedor || '',
     unFornecedor: linha.un_fornecedor || '',
     preco: Number(linha.preco) || 0,
+    quantidade: Number(linha.quantidade) || 0,
     data: linha.data || '',
     documentoId: linha.documento_id || '',
     documentoNumero: linha.documento_numero || '',
@@ -153,6 +163,10 @@ export function camposDoMaterial(entrada, id) {
     descricao_original: texto(e.descricaoOriginal, 'descricaoOriginal', { max: 1000 }),
     descricoes_originais_json: jsonTexto(lista(e.descricoesOriginais, 'descricoesOriginais'), '[]'),
     conversoes_json: jsonTexto(lista(e.conversoes, 'conversoes'), '[]'),
+    ciclo_custo: Math.max(1, parseInt(e.cicloCusto, 10) || 1),
+    ciclo_fechado_em: texto(e.cicloFechadoEm, 'cicloFechadoEm', { max: 40 }),
+    preco_anterior: numero(e.precoAnterior, 'precoAnterior', { padrao: 0, min: 0 }),
+    custo_medio_em: texto(e.custoMedioEm, 'custoMedioEm', { max: 40 }),
     extra_json: jsonTexto(extras(e, CAMPOS_CONHECIDOS_MATERIAL), '{}'),
     updated_at: agoraISO()
   };
@@ -174,7 +188,10 @@ export function camposDaMovimentacao(entrada, id = null) {
     valor_unitario: numero(e.valorUnitario, 'valorUnitario', { padrao: 0, min: 0 }),
     grupo_id: texto(e.grupoId, 'grupoId', { max: 80 }),
     origem_json: jsonTexto(e.origem === undefined ? null : e.origem, 'null'),
-    obs: texto(e.obs, 'obs', { max: 2000 })
+    obs: texto(e.obs, 'obs', { max: 2000 }),
+    tipo_original: texto(e.tipoOriginal, 'tipoOriginal', { max: 20 }),
+    reclassificado_em: texto(e.reclassificadoEm, 'reclassificadoEm', { max: 40 }),
+    reclassificado_motivo: texto(e.reclassificadoMotivo, 'reclassificadoMotivo', { max: 500 })
   };
   if (id !== null) linha.id = id;
   return linha;
@@ -198,9 +215,46 @@ export function camposDoFornecedor(entrada, id) {
   };
 }
 
+function linhaParaCamada(linha) {
+  return {
+    id: linha.id,
+    materialId: Number(linha.material_id),
+    ciclo: Math.max(1, Number(linha.ciclo) || 1),
+    fornecedorId: linha.fornecedor_id || '',
+    fornecedorNome: linha.fornecedor_nome || '',
+    quantidade: Number(linha.quantidade) || 0,
+    quantidadeRestante: Number(linha.quantidade_restante) || 0,
+    precoUnitario: Number(linha.preco_unitario) || 0,
+    data: linha.data || '',
+    documento: linha.documento || '',
+    descricaoOriginal: linha.descricao_original || '',
+    criadoEm: linha.criado_em || '',
+    encerradaEm: linha.encerrada_em || ''
+  };
+}
+
+export function camposDaCamada(entrada, id) {
+  const e = entrada || {};
+  return {
+    id,
+    material_id: inteiro(e.materialId, 'materialId', { min: 1 }),
+    ciclo: Math.max(1, parseInt(e.ciclo, 10) || 1),
+    fornecedor_id: texto(e.fornecedorId, 'fornecedorId', { max: 80 }),
+    fornecedor_nome: texto(e.fornecedorNome, 'fornecedorNome', { max: 200 }),
+    quantidade: numero(e.quantidade, 'quantidade', { padrao: 0, min: 0 }),
+    quantidade_restante: numero(e.quantidadeRestante, 'quantidadeRestante', { padrao: 0, min: 0 }),
+    preco_unitario: numero(e.precoUnitario, 'precoUnitario', { padrao: 0, min: 0 }),
+    data: texto(e.data, 'data', { max: 40 }),
+    documento: texto(e.documento, 'documento', { max: 120 }),
+    descricao_original: texto(e.descricaoOriginal, 'descricaoOriginal', { max: 300 }),
+    criado_em: texto(e.criadoEm, 'criadoEm', { max: 40 }) || agoraISO(),
+    encerrada_em: texto(e.encerradaEm, 'encerradaEm', { max: 40 })
+  };
+}
+
 /* ---------------- Leitura no formato do localStorage ---------------- */
 export async function carregarEstoque(db) {
-  const [materiais, movimentacoes, categorias, unidades, fornecedores, precos, codigos, itens, alocacoes, metas] =
+  const [materiais, movimentacoes, categorias, unidades, fornecedores, precos, codigos, itens, alocacoes, metas, camadas] =
     await Promise.all([
       todos(db, 'SELECT * FROM estoque_materiais ORDER BY id ASC'),
       todos(db, 'SELECT * FROM estoque_movimentacoes ORDER BY id ASC'),
@@ -211,14 +265,15 @@ export async function carregarEstoque(db) {
       todos(db, 'SELECT * FROM estoque_codigos_fornecedor ORDER BY atualizado_em ASC, id ASC'),
       todos(db, 'SELECT * FROM estoque_cotacao_itens ORDER BY rowid ASC'),
       todos(db, 'SELECT material_id, fornecedor_id FROM estoque_cotacao_alocacoes ORDER BY rowid ASC'),
-      todos(db, "SELECT chave, valor FROM meta WHERE chave LIKE 'cotacao.%' OR chave = 'estoque.dataAtualizacao'")
+      todos(db, "SELECT chave, valor FROM meta WHERE chave LIKE 'cotacao.%' OR chave = 'estoque.dataAtualizacao'"),
+      todos(db, 'SELECT * FROM estoque_camadas_custo ORDER BY material_id ASC, data ASC, id ASC')
     ]);
 
   const meta = {};
   metas.forEach((linha) => { meta[linha.chave] = linha.valor; });
 
   return {
-    schemaVersion: '1.6.0',
+    schemaVersion: '1.7.0',
     dataAtualizacao: meta['estoque.dataAtualizacao'] || '',
     materiais: materiais.map(linhaParaMaterial),
     movimentacoes: movimentacoes.map(linhaParaMovimentacao),
@@ -227,6 +282,8 @@ export async function carregarEstoque(db) {
     fornecedores: fornecedores.map(linhaParaFornecedor),
     precosFornecedor: precos.map(linhaParaPreco),
     codigosFornecedor: codigos.map(linhaParaCodigo),
+    camadasCusto: camadas.map(linhaParaCamada),
+    camadasCustoVersao: 1,
     cotacao: {
       numero: meta['cotacao.numero'] || '',
       fornecedor: meta['cotacao.fornecedor'] || '',
@@ -462,6 +519,111 @@ export function criarMovimentacao(request, env) {
     const id = resultado && resultado.meta ? Number(resultado.meta.last_row_id) || 0 : 0;
     const criada = await buscar(env.DB, 'SELECT * FROM estoque_movimentacoes WHERE id = ?', [id]);
     return json(linhaParaMovimentacao(criada), 201);
+  });
+}
+
+/* ---------------- Custo médio por camadas ---------------- */
+export function listarCamadas(request, env) {
+  return tratarErros(async () => {
+    if (request.method === 'OPTIONS') return preflight(['GET']);
+    if (request.method !== 'GET') return metodoNaoPermitido(['GET']);
+    const url = new URL(request.url);
+    const materialId = url.searchParams.get('materialId');
+    const linhas = materialId
+      ? await todos(env.DB, 'SELECT * FROM estoque_camadas_custo WHERE material_id = ? ORDER BY data ASC, id ASC', [inteiro(materialId, 'materialId', { min: 1 })])
+      : await todos(env.DB, 'SELECT * FROM estoque_camadas_custo ORDER BY material_id ASC, data ASC, id ASC');
+    return json({ camadas: linhas.map(linhaParaCamada), total: linhas.length });
+  });
+}
+
+/* ---------------- Reclassificação de contagens ---------------- */
+/** Entrada sem vínculo = contagem inicial; única candidata a reclassificação. */
+export function ehEntradaSemVinculo(mov) {
+  if (!mov || String(mov.tipo || '').toUpperCase() !== 'ENTRADA') return false;
+  const origem = mov.origem;
+  if (!origem) return true;
+  if (origem.tipo === 'nota') return false;
+  return !origem.clienteId && !origem.tarefaId;
+}
+
+function valorDaContagem(mov, material) {
+  const unitario = Number(mov.valorUnitario) || (material ? Number(material.preco_unitario) : 0) || 0;
+  return Math.abs(Number(mov.qtd) || 0) * unitario;
+}
+
+export function listarCandidatasReclassificacao(request, env) {
+  return tratarErros(async () => {
+    if (request.method === 'OPTIONS') return preflight(['GET']);
+    if (request.method !== 'GET') return metodoNaoPermitido(['GET']);
+    const linhas = await todos(env.DB, 'SELECT * FROM estoque_movimentacoes ORDER BY id ASC');
+    const movimentacoes = linhas.map(linhaParaMovimentacao);
+    const candidatas = movimentacoes.filter(ehEntradaSemVinculo);
+    const materiais = await todos(env.DB, 'SELECT id, preco_unitario, desc, un FROM estoque_materiais');
+    const porId = new Map(materiais.map(m => [Number(m.id), m]));
+    const totalAntes = candidatas.reduce((soma, mov) => soma + valorDaContagem(mov, porId.get(Number(mov.materialId))), 0);
+    const quantidade = candidatas.reduce((soma, mov) => soma + Math.abs(Number(mov.qtd) || 0), 0);
+    return json({
+      candidatas,
+      total: candidatas.length,
+      quantidade: Math.round(quantidade * 1000) / 1000,
+      valorAntes: Math.round(totalAntes * 100) / 100,
+      valorDepois: 0,
+      regra: 'ENTRADA sem nota/instalação/atividade → AJUSTE; quantidade e saldos preservados; AJUSTE não compõe valor financeiro.',
+      aviso: 'Prévia somente leitura. Nada é alterado até o POST /reclassificar.'
+    });
+  });
+}
+
+export function reclassificarContagem(request, env, id) {
+  return tratarErros(async () => {
+    if (request.method === 'OPTIONS') return preflight(['POST']);
+    if (request.method !== 'POST') return metodoNaoPermitido(['POST']);
+    const corpo = await lerJson(request);
+    const motivo = texto(corpo && corpo.motivo, 'motivo', { max: 500 });
+    if (!motivo || motivo.trim().length < 5) throw new HttpError(400, 'Informe um motivo com pelo menos 5 caracteres.');
+    const movId = inteiro(id, 'id', { min: 1 });
+    const linha = await buscar(env.DB, 'SELECT * FROM estoque_movimentacoes WHERE id = ?', [movId]);
+    if (!linha) throw new HttpError(404, 'Movimentação não encontrada.');
+    const mov = linhaParaMovimentacao(linha);
+    if (!ehEntradaSemVinculo(mov)) throw new HttpError(409, 'Somente ENTRADA sem vínculo (contagem) pode ser reclassificada para AJUSTE.');
+    if (mov.tipoOriginal) throw new HttpError(409, 'Esta movimentação já foi reclassificada.');
+    const agora = agoraISO();
+    await executar(
+      env.DB,
+      `UPDATE estoque_movimentacoes
+          SET tipo = 'AJUSTE', tipo_original = 'ENTRADA', reclassificado_em = ?, reclassificado_motivo = ?
+        WHERE id = ?`,
+      [agora, motivo.trim(), movId]
+    );
+    const atualizada = await buscar(env.DB, 'SELECT * FROM estoque_movimentacoes WHERE id = ?', [movId]);
+    return json({
+      ok: true,
+      movimentacao: linhaParaMovimentacao(atualizada),
+      auditoria: { tipoOriginal: 'ENTRADA', reclassificadoEm: agora, motivo: motivo.trim() }
+    });
+  });
+}
+
+export function desfazerReclassificacaoContagem(request, env, id) {
+  return tratarErros(async () => {
+    if (request.method === 'OPTIONS') return preflight(['POST']);
+    if (request.method !== 'POST') return metodoNaoPermitido(['POST']);
+    const corpo = await lerJson(request);
+    const motivo = texto(corpo && corpo.motivo, 'motivo', { max: 500 }) || 'Reclassificação desfeita pelo usuário.';
+    const movId = inteiro(id, 'id', { min: 1 });
+    const linha = await buscar(env.DB, 'SELECT * FROM estoque_movimentacoes WHERE id = ?', [movId]);
+    if (!linha) throw new HttpError(404, 'Movimentação não encontrada.');
+    const mov = linhaParaMovimentacao(linha);
+    if (mov.tipo !== 'AJUSTE' || !mov.tipoOriginal) throw new HttpError(409, 'Este lançamento não é uma contagem reclassificada.');
+    await executar(
+      env.DB,
+      `UPDATE estoque_movimentacoes
+          SET tipo = 'ENTRADA', tipo_original = '', reclassificado_em = ?, reclassificado_motivo = ?
+        WHERE id = ?`,
+      [agoraISO(), 'Reclassificação desfeita: ' + motivo.trim(), movId]
+    );
+    const atualizada = await buscar(env.DB, 'SELECT * FROM estoque_movimentacoes WHERE id = ?', [movId]);
+    return json({ ok: true, movimentacao: linhaParaMovimentacao(atualizada) });
   });
 }
 

@@ -123,7 +123,25 @@ const EstoqueIntegracao = (() => {
     return arredondar((Number(mov.saldoNovo) || 0) - (Number(mov.saldoAnterior) || 0));
   }
 
+  /* Regra do relatório: a contagem convertida em AJUSTE (tipoOriginal =
+     ENTRADA) é correção de saldo, não compra. Contribui R$ 0,00 em "Valor
+     total movimentado" e "Entradas", mas conta em lançamentos/itens/quantidade.
+     AJUSTE manual de referência mantém o valor histórico (não infla Entradas). */
+  function ehAjuste(mov) {
+    return String((mov && mov.tipo) || '').toUpperCase() === 'AJUSTE';
+  }
+
+  function ehAjusteDeContagem(mov) {
+    return ehAjuste(mov) && String((mov && mov.tipoOriginal) || '').toUpperCase() === 'ENTRADA';
+  }
+
   function valorDoMovimento(mov, porId) {
+    if (ehAjusteDeContagem(mov)) return 0;
+    return arredondar(Math.abs(variacaoDoMovimento(mov)) * valorUnitarioDoMovimento(mov, porId));
+  }
+
+  /** Valor de compra/referência, mesmo para AJUSTE (usado em prévias). */
+  function valorBrutoDoMovimento(mov, porId) {
     return arredondar(Math.abs(variacaoDoMovimento(mov)) * valorUnitarioDoMovimento(mov, porId));
   }
 
@@ -283,14 +301,27 @@ const EstoqueIntegracao = (() => {
     return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
   }
 
+  function destinoDoMovimento(mov) {
+    const origem = mov && mov.origem;
+    if (!origem) return 'semVinculo';
+    if (origem.tipo === 'nota') return 'nota';
+    if (origem.registroTipo === 'interno') return 'interno';
+    if (origem.registroTipo === 'obra') return 'externo';
+    return 'semVinculo';
+  }
+
   function filtrarMovimentos(filtros = {}) {
     const { db, materiais, movimentos } = obterDados();
     const { porId } = obterIndice();
     const termo = Util.normalizarTexto(filtros.termo || '');
     const tipo = filtros.tipo || '';
+    const destino = filtros.destino || '';
     const origem = filtros.origem || '';
     const categoria = filtros.categoria || '';
     const materialId = filtros.materialId ? parseInt(filtros.materialId, 10) : null;
+    const clienteId = filtros.clienteId || '';
+    const tarefaId = filtros.tarefaId || '';
+    const fornecedor = filtros.fornecedor ? Util.normalizarTexto(filtros.fornecedor) : '';
     const incluirContagens = filtros.incluirContagens === true || filtros.contagens === 'incluir';
     const apenasContagens = filtros.apenasContagens === true;
 
@@ -299,7 +330,19 @@ const EstoqueIntegracao = (() => {
       if (materialId && mov.materialId !== materialId) return false;
       const material = porId.get(mov.materialId);
       if (categoria && (!material || material.categoria !== categoria)) return false;
+
+      const nat = destinoDoMovimento(mov);
+      if (destino === 'interno' && nat !== 'interno') return false;
+      if (destino === 'externo' && nat !== 'externo') return false;
+      if (destino === 'semVinculo' && nat !== 'semVinculo' && nat !== 'nota') return false;
       if (origem && classificacaoDoMovimento(mov) !== origem) return false;
+
+      if (clienteId && (!mov.origem || mov.origem.clienteId !== clienteId)) return false;
+      if (tarefaId && (!mov.origem || mov.origem.tarefaId !== tarefaId)) return false;
+      if (fornecedor) {
+        const nome = Util.normalizarTexto((mov.origem && mov.origem.fornecedor) || '');
+        if (!nome.includes(fornecedor)) return false;
+      }
 
       const dia = dataLocalISO(mov.data);
       if (filtros.de && dia < filtros.de) return false;
@@ -327,6 +370,159 @@ const EstoqueIntegracao = (() => {
       contagens,
       incluirContagens,
       apenasContagens
+    };
+  }
+
+  /**
+   * Classifica uma movimentação sem destino (sem cliente/atividade) em um
+   * sub-bloco legível. Nunca joga ajuste/exclusão no mesmo balde do consumo.
+   */
+  function subBlocoSemDestino(mov) {
+    const tipo = String((mov && mov.tipo) || '').toUpperCase();
+    if (tipo === 'AJUSTE' || tipo === 'CADASTRO') return 'ajustes';
+    if (tipo === 'EXCLUSAO') return 'exclusoes';
+    if (tipo === 'ENTRADA') return ehEntradaSemVinculo(mov) ? 'contagens' : 'comprasNota';
+    if (tipo === 'SAIDA') return 'saidasAvulsas';
+    return 'outros';
+  }
+
+  /** Totais por destino, com o nível "sem destino" aberto em sub-blocos. */
+  function resumirPorDestino(movimentos) {
+    const { porId } = obterIndice();
+    const criar = () => ({ lancamentos: 0, itens: 0, quantidade: 0, valor: 0, _itens: new Set() });
+    const grupos = {
+      unificado: criar(), interno: criar(), externo: criar(), semDestino: criar(),
+      comprasNota: criar(), ajustes: criar(), exclusoes: criar(),
+      contagens: criar(), saidasAvulsas: criar(), outros: criar()
+    };
+
+    (movimentos || []).forEach(mov => {
+      const bruto = Math.abs(variacaoDoMovimento(mov));
+      const valor = valorDoMovimento(mov, porId);
+      const destino = destinoDoMovimento(mov);
+      const alvos = [grupos.unificado];
+      if (destino === 'interno') alvos.push(grupos.interno);
+      else if (destino === 'externo') alvos.push(grupos.externo);
+      else {
+        alvos.push(grupos.semDestino);
+        alvos.push(grupos[subBlocoSemDestino(mov)]);
+      }
+      alvos.forEach(grupo => {
+        grupo.lancamentos += 1;
+        grupo.quantidade += bruto;
+        grupo.valor += valor;
+        grupo._itens.add(mov.materialId);
+      });
+    });
+
+    const finalizar = grupo => ({
+      lancamentos: grupo.lancamentos,
+      itens: grupo._itens.size,
+      quantidade: arredondar(grupo.quantidade),
+      valor: arredondar(grupo.valor)
+    });
+    const saida = {};
+    Object.keys(grupos).forEach(chave => { saida[chave] = finalizar(grupos[chave]); });
+    return saida;
+  }
+
+  /** Rótulo de grupo para movimentações sem cliente/atividade. */
+  function rotuloSemDestino(mov, porFornecedor) {
+    const bloco = subBlocoSemDestino(mov);
+    const mapa = {
+      ajustes: { rotulo: 'Ajustes de saldo', detalhe: 'Correções de saldo, sem obra/atividade' },
+      exclusoes: { rotulo: 'Exclusões', detalhe: 'Materiais excluídos do estoque' },
+      contagens: { rotulo: 'Contagens sem vínculo', detalhe: 'Entradas antigas ainda não convertidas' },
+      comprasNota: { rotulo: 'Compras por nota', detalhe: 'Entradas com nota fiscal, sem obra/atividade' },
+      saidasAvulsas: { rotulo: 'Saídas avulsas', detalhe: 'Consumo sem cliente/atividade' },
+      outros: { rotulo: 'Outros lançamentos', detalhe: 'Cadastros e movimentos sem classificação' }
+    };
+    const item = mapa[bloco] || mapa.outros;
+    return { id: porFornecedor ? 'bloco:' + bloco : bloco, rotulo: item.rotulo, detalhe: item.detalhe };
+  }
+
+  /** Agrupamento alternável com subtotal e % do total. */
+  function agruparRelatorio(movimentos, modo) {
+    const { porId } = obterIndice();
+    const total = (movimentos || []).reduce((soma, mov) => soma + valorDoMovimento(mov, porId), 0) || 1;
+    const chavear = mov => {
+      const origem = mov.origem;
+      switch (modo) {
+        case 'cliente':
+          if (origem && origem.clienteId) {
+            return { id: origem.clienteId, rotulo: origem.clienteNome || origem.clienteCode || 'Cliente', detalhe: origem.registroTipo === 'interno' ? 'Serviço interno' : 'Obra / serviço externo' };
+          }
+          return rotuloSemDestino(mov);
+        case 'atividade':
+          if (origem && origem.tarefaId) return agruparPorAtividade([mov])[0] || { id: 'sem', rotulo: 'Sem atividade' };
+          return rotuloSemDestino(mov);
+        case 'fornecedor':
+          if (origem && origem.fornecedor) return { id: 'f:' + Util.normalizarTexto(origem.fornecedor), rotulo: origem.fornecedor, detalhe: 'Fornecedor / nota fiscal' };
+          return rotuloSemDestino(mov, true);
+        case 'material': {
+          const material = porId.get(mov.materialId);
+          return { id: String(mov.materialId), rotulo: mov.desc || (material ? material.desc : 'Material removido'), detalhe: material ? `${material.categoria} · ${material.un}` : '' };
+        }
+        case 'categoria': {
+          const material = porId.get(mov.materialId);
+          return { id: (material && material.categoria) || 'Sem categoria', rotulo: (material && material.categoria) || 'Sem categoria', detalhe: 'Categoria do catálogo' };
+        }
+        default:
+          return { id: 'todos', rotulo: 'Todos' };
+      }
+    };
+
+    const mapa = new Map();
+    (movimentos || []).forEach(mov => {
+      const chave = chavear(mov);
+      if (!chave || !chave.id) return;
+      const atual = mapa.get(chave.id) || { ...chave, lancamentos: 0, quantidade: 0, valor: 0, _itens: new Set() };
+      atual.lancamentos += 1;
+      atual.quantidade += Math.abs(variacaoDoMovimento(mov));
+      atual.valor += valorDoMovimento(mov, porId);
+      atual._itens.add(mov.materialId);
+      mapa.set(chave.id, atual);
+    });
+    return [...mapa.values()]
+      .map(g => ({
+        id: g.id,
+        rotulo: g.rotulo,
+        detalhe: g.detalhe || '',
+        lancamentos: g.lancamentos,
+        itens: g._itens.size,
+        quantidade: arredondar(g.quantidade),
+        valor: arredondar(g.valor),
+        percentual: arredondar((g.valor / total) * 100, 1)
+      }))
+      .sort((a, b) => b.valor - a.valor || b.quantidade - a.quantidade);
+  }
+
+  /** Opções para os filtros combináveis, derivadas do histórico. */
+  function opcoesRelatorio() {
+    const { db, materiais, movimentos } = obterDados();
+    const clientes = new Map();
+    const atividades = new Map();
+    const fornecedores = new Map();
+    movimentos.forEach(mov => {
+      const o = mov.origem;
+      if (!o) return;
+      if (o.clienteId) {
+        clientes.set(o.clienteId, { id: o.clienteId, rotulo: [o.clienteCode, o.clienteNome].filter(Boolean).join(' · ') || o.clienteId });
+      }
+      if (o.tarefaId) {
+        atividades.set(o.tarefaId, { id: o.tarefaId, rotulo: [o.tarefaCode, o.tarefaTexto].filter(Boolean).join(' · ') || o.tarefaId, clienteId: o.clienteId || '' });
+      }
+      if (o.fornecedor) {
+        fornecedores.set(o.fornecedor, { id: o.fornecedor, rotulo: o.fornecedor });
+      }
+    });
+    const ordenar = lista => lista.sort((a, b) => a.rotulo.localeCompare(b.rotulo, 'pt-BR'));
+    return {
+      clientes: ordenar([...clientes.values()]),
+      atividades: ordenar([...atividades.values()]),
+      fornecedores: ordenar([...fornecedores.values()]),
+      categorias: listarCategorias(),
+      materiais: [...materiais].sort((a, b) => a.desc.localeCompare(b.desc, 'pt-BR'))
     };
   }
 
@@ -397,10 +593,15 @@ const EstoqueIntegracao = (() => {
   function gerarRelatorio(filtros = {}) {
     const dados = filtrarMovimentos(filtros);
     const estoqueAtual = valorDoEstoqueAtual();
+    const modoGrupo = filtros.agruparPor || 'cliente';
     return {
       ...dados,
       resumo: resumirMovimentos(dados.lista),
       contagensResumo: resumirMovimentos(dados.contagens),
+      porDestino: resumirPorDestino(dados.lista),
+      grupos: agruparRelatorio(dados.lista, modoGrupo),
+      modoGrupo,
+      opcoes: opcoesRelatorio(),
       porAtividade: agruparPorAtividade(dados.lista),
       porMaterial: agruparPorMaterial(dados.lista),
       estoqueAtual
@@ -456,5 +657,14 @@ const EstoqueIntegracao = (() => {
     valorDoEstoqueAtual,
     valorUnitarioDoMovimento,
     variacaoDoMovimento,
+    valorBrutoDoMovimento,
+    ehAjuste,
+    ehAjusteDeContagem,
+    destinoDoMovimento,
+    subBlocoSemDestino,
+    rotuloSemDestino,
+    resumirPorDestino,
+    agruparRelatorio,
+    opcoesRelatorio,
   };
 })();

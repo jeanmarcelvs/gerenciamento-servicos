@@ -374,6 +374,18 @@ Object.assign(Visao, (() => {
     const permitidos = ['SAIDA', 'ENTRADA', 'AJUSTE'];
     const escolhido = permitidos.includes(tipo) ? tipo : 'SAIDA';
     const oculto = document.getElementById('stock-move-type');
+    const anterior = oculto ? oculto.value : '';
+    /* Trocar a operação NUNCA descarta os itens. Se a semântica da
+       quantidade muda (AJUSTE = saldo final), avisa antes. */
+    if (!silencioso && anterior && anterior !== escolhido && estado.estoqueLinhas.length &&
+        (anterior === 'AJUSTE' || escolhido === 'AJUSTE')) {
+      const ok = window.confirm(
+        escolhido === 'AJUSTE'
+          ? `Você tem ${estado.estoqueLinhas.length} item(ns) lançado(s). Em AJUSTE a quantidade passa a ser o SALDO FINAL de cada item. Deseja continuar?`
+          : `Você tem ${estado.estoqueLinhas.length} item(ns) lançado(s) como AJUSTE (saldo final). Em ${escolhido} a quantidade será tratada como movimento. Deseja continuar?`
+      );
+      if (!ok) return;
+    }
     if (oculto) oculto.value = escolhido;
     document.querySelectorAll('#modal-stock-move .sm-op').forEach(botao => {
       const ativo = botao.getAttribute('data-tipo') === escolhido;
@@ -450,9 +462,10 @@ Object.assign(Visao, (() => {
           </div>
           <div class="sm-line-qty">
             <button type="button" onclick="alterarQuantidadeItemMovimentacaoEstoque(${indice},-1)" aria-label="Diminuir ${escaparAtributo(linha.desc)}">−</button>
-            <input type="number" id="stock-line-qty-${indice}" min="0" step="any" value="${linha.qtd}"
+            <input type="number" id="stock-line-qty-${indice}" min="0" step="any" inputmode="decimal" value="${linha.qtd}"
+                   onfocus="this.select()"
                    onchange="definirQuantidadeItemMovimentacaoEstoque(${indice},this.value)"
-                   onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}"
+                   onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}else if(event.key==='ArrowDown'){event.preventDefault();focarLinhaMovimentacao(${indice},1);}else if(event.key==='ArrowUp'){event.preventDefault();focarLinhaMovimentacao(${indice},-1);}"
                    aria-label="Quantidade de ${escaparAtributo(linha.desc)}">
             <button type="button" onclick="alterarQuantidadeItemMovimentacaoEstoque(${indice},1)" aria-label="Aumentar ${escaparAtributo(linha.desc)}">+</button>
           </div>
@@ -474,6 +487,8 @@ Object.assign(Visao, (() => {
     const previa = document.getElementById('stock-move-preview');
     const botaoSaldo = document.getElementById('stock-move-qty-total');
     if (botaoSaldo) botaoSaldo.disabled = !material;
+    const custo = document.getElementById('stock-move-unit-cost');
+    if (custo) custo.textContent = material ? `${formatarMoeda(material.precoUnitario)} / ${material.un}` : '—';
 
     if (previa) {
       if (!material) {
@@ -582,6 +597,13 @@ Object.assign(Visao, (() => {
       return;
     }
 
+    /* Backspace com a lista vazia fecha o modal (padrão de PDV). */
+    if (evento.key === 'Backspace' && !elementoDigitavel(evento.target) && !estado.estoqueLinhas.length) {
+      evento.preventDefault();
+      fecharModalMovimentacaoEstoque();
+      return;
+    }
+
     if (evento.key === 'Tab') {
       const focaveis = [...modal.querySelectorAll('button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])')]
         .filter(el => el.offsetParent !== null || el === document.activeElement);
@@ -661,34 +683,78 @@ Object.assign(Visao, (() => {
   /* ===================================================================
    * Relatório completo de movimentações de estoque
    * =================================================================== */
+  const ROTULOS_DESTINO = {
+    interno: 'Serviço interno',
+    externo: 'Obra / serviço externo',
+    nota: 'Compra por nota',
+    semVinculo: 'Sem destino'
+  };
+  const ROTULOS_GRUPO = {
+    cliente: 'Cliente', atividade: 'Atividade', fornecedor: 'Fornecedor',
+    material: 'Material', categoria: 'Categoria'
+  };
+
+  function opcoesHtml(lista, valorAtual, rotuloVazio) {
+    return `<option value="">${rotuloVazio}</option>` + (lista || []).map(item => {
+      const valor = item.id != null ? item.id : item;
+      const rotulo = item.rotulo != null ? item.rotulo : item;
+      return `<option value="${escaparAtributo(String(valor))}" ${String(valorAtual) === String(valor) ? 'selected' : ''}>${escaparAtributo(String(rotulo))}</option>`;
+    }).join('');
+  }
+
   function preencherFiltrosRelatorioEstoque() {
     const filtros = estado.estoqueFiltrosRelatorio;
-    const categorias = listarCategorias();
-    const seletorCategoria = document.getElementById('stock-report-category');
-    if (seletorCategoria) {
-      seletorCategoria.innerHTML = '<option value="">Todas as categorias</option>' +
-        categorias.map(c => `<option value="${escaparAtributo(c)}">${escaparAtributo(c)}</option>`).join('');
-      seletorCategoria.value = filtros.categoria || '';
-    }
-    const seletorMaterial = document.getElementById('stock-report-material');
-    if (seletorMaterial) {
-      seletorMaterial.innerHTML = '<option value="">Todos os materiais</option>' +
-        listarMateriais().map(m => `<option value="${m.id}">#${m.id} · ${escaparAtributo(m.desc)}</option>`).join('');
-      seletorMaterial.value = filtros.materialId || '';
-    }
+    const relatorio = EstoqueIntegracao.gerarRelatorio(filtros);
+    const opcoes = relatorio.opcoes;
+
     const campos = {
       'stock-report-from': filtros.de || '',
       'stock-report-to': filtros.ate || '',
       'stock-report-type': filtros.tipo || '',
-      'stock-report-origin': filtros.origem || '',
+      'stock-report-destino': filtros.destino || '',
+      'stock-report-client': filtros.clienteId || '',
+      'stock-report-task': filtros.tarefaId || '',
+      'stock-report-supplier': filtros.fornecedor || '',
+      'stock-report-category': filtros.categoria || '',
+      'stock-report-material': filtros.materialId || '',
       'stock-report-search': filtros.termo || ''
     };
     Object.entries(campos).forEach(([id, valor]) => {
       const campo = document.getElementById(id);
       if (campo) campo.value = valor;
     });
+
+    const cliente = document.getElementById('stock-report-client');
+    if (cliente) cliente.innerHTML = opcoesHtml(opcoes.clientes, filtros.clienteId, 'Todos os clientes');
+    const tarefa = document.getElementById('stock-report-task');
+    if (tarefa) tarefa.innerHTML = opcoesHtml(opcoes.atividades, filtros.tarefaId, 'Todas as atividades');
+    const fornecedor = document.getElementById('stock-report-supplier');
+    if (fornecedor) fornecedor.innerHTML = opcoesHtml(opcoes.fornecedores, filtros.fornecedor, 'Todos os fornecedores');
+    const material = document.getElementById('stock-report-material');
+    if (material) material.innerHTML = opcoesHtml(opcoes.materiais.map(m => ({ id: m.id, rotulo: `#${m.id} · ${m.desc}` })), filtros.materialId, 'Todos os materiais');
+    const categoria = document.getElementById('stock-report-category');
+    if (categoria) categoria.innerHTML = opcoesHtml(opcoes.categorias, filtros.categoria, 'Todas as categorias');
+
     const incluir = document.getElementById('stock-report-include-counts');
     if (incluir) incluir.checked = !!filtros.incluirContagens;
+    document.querySelectorAll('[data-group-mode]').forEach(botao => {
+      const ativo = botao.getAttribute('data-group-mode') === (filtros.agruparPor || 'cliente');
+      botao.classList.toggle('stock-seg-ativo', ativo);
+      botao.setAttribute('aria-pressed', String(ativo));
+    });
+    const contador = document.getElementById('stock-filters-count');
+    if (contador) {
+      let ativos = 0;
+      ['de', 'ate', 'tipo', 'destino', 'clienteId', 'tarefaId', 'fornecedor', 'categoria', 'materialId', 'termo'].forEach(k => {
+        if (String(filtros[k] || '').trim()) ativos += 1;
+      });
+      if (filtros.incluirContagens) ativos += 1;
+      if (filtros.apenasContagens) ativos += 1;
+      contador.textContent = String(ativos);
+      contador.classList.toggle('stock-filters-count-zero', ativos === 0);
+    }
+    const painel = document.getElementById('stock-filters-panel');
+    if (painel) painel.classList.toggle('aberto', !!estado.estoquePainelFiltrosAberto);
   }
 
   function lerFiltrosRelatorioEstoque() {
@@ -701,12 +767,16 @@ Object.assign(Visao, (() => {
       de: valor('stock-report-from'),
       ate: valor('stock-report-to'),
       tipo: valor('stock-report-type'),
-      origem: valor('stock-report-origin'),
+      destino: valor('stock-report-destino'),
+      clienteId: valor('stock-report-client'),
+      tarefaId: valor('stock-report-task'),
+      fornecedor: valor('stock-report-supplier'),
       categoria: valor('stock-report-category'),
       materialId: valor('stock-report-material'),
       termo: valor('stock-report-search').trim(),
       incluirContagens: !!(document.getElementById('stock-report-include-counts') || {}).checked,
-      apenasContagens: !!anterior.apenasContagens
+      apenasContagens: !!anterior.apenasContagens,
+      agruparPor: anterior.agruparPor || 'cliente'
     };
     return estado.estoqueFiltrosRelatorio;
   }
@@ -719,7 +789,29 @@ Object.assign(Visao, (() => {
 
   function alternarVerContagensRelatorioEstoque() {
     estado.estoqueFiltrosRelatorio.apenasContagens = !estado.estoqueFiltrosRelatorio.apenasContagens;
+    if (estado.estoqueFiltrosRelatorio.apenasContagens) estado.estoqueFiltrosRelatorio.incluirContagens = true;
     renderizarRelatorioEstoque(false);
+  }
+
+  function cartaoTotal(classe, rotulo, dados, destaque, comparativo) {
+    const valor = comparativo
+      ? `<strong class="stock-total-value stock-value-today">${formatarMoeda(comparativo.hoje)} <em>hoje</em></strong>
+         <span class="stock-total-after"><i class="fa-solid fa-arrow-right"></i> ${formatarMoeda(comparativo.depois)} após converter ${comparativo.n}</span>`
+      : `<strong class="stock-total-value">${formatarMoeda(dados.valor)}</strong>`;
+    return `<div class="stock-total ${destaque ? 'stock-total-main' : ''} ${classe}">
+      <span class="stock-total-label">${rotulo}</span>
+      ${valor}
+      <span class="stock-total-meta">${dados.lancamentos} lanç. · ${dados.itens} itens · ${formatarNumero(dados.quantidade)} un.</span>
+    </div>`;
+  }
+
+  function blocoSemDestino(rotulo, dados, descricao, classe) {
+    return `<div class="stock-sd-block ${classe || ''}">
+      <span class="stock-sd-label">${rotulo}</span>
+      <strong class="stock-sd-value">${formatarMoeda(dados.valor)}</strong>
+      <span class="stock-sd-meta">${dados.lancamentos} lanç. · ${dados.itens} itens · ${formatarNumero(dados.quantidade)} un.</span>
+      <p>${descricao}</p>
+    </div>`;
   }
 
   function renderizarRelatorioEstoque(forcarFiltros) {
@@ -728,106 +820,228 @@ Object.assign(Visao, (() => {
     if (forcarFiltros !== false) preencherFiltrosRelatorioEstoque();
 
     const relatorio = EstoqueIntegracao.gerarRelatorio(estado.estoqueFiltrosRelatorio);
-    const { listaDetalhe, resumo, contagens, contagensResumo, estoqueAtual, incluirContagens, apenasContagens, porAtividade, porMaterial, porId } = relatorio;
+    const {
+      listaDetalhe, resumo, contagens, contagensResumo, estoqueAtual, incluirContagens,
+      apenasContagens, porDestino, grupos, modoGrupo, porId
+    } = relatorio;
+    const filtros = estado.estoqueFiltrosRelatorio;
 
-    const filtrosAtivos = Object.entries(estado.estoqueFiltrosRelatorio)
-      .filter(([k, v]) => v !== '' && k !== 'apenasContagens' && k !== 'incluirContagens')
-      .map(([k, v]) => `${k}=${v}`).join(' · ');
+    const chipsFiltros = [];
+    if (filtros.de) chipsFiltros.push(`De ${formatarParaDDMMAAAA(filtros.de)}`);
+    if (filtros.ate) chipsFiltros.push(`Até ${formatarParaDDMMAAAA(filtros.ate)}`);
+    if (filtros.tipo) chipsFiltros.push(ROTULOS_TIPO[filtros.tipo] || filtros.tipo);
+    if (filtros.destino) chipsFiltros.push(ROTULOS_DESTINO[filtros.destino] || filtros.destino);
+    if (filtros.clienteId) {
+      const c = relatorio.opcoes.clientes.find(x => x.id === filtros.clienteId);
+      chipsFiltros.push(c ? c.rotulo : 'Cliente');
+    }
+    if (filtros.tarefaId) {
+      const t = relatorio.opcoes.atividades.find(x => x.id === filtros.tarefaId);
+      chipsFiltros.push(t ? t.rotulo : 'Atividade');
+    }
+    if (filtros.fornecedor) chipsFiltros.push(filtros.fornecedor);
+    if (filtros.categoria) chipsFiltros.push(filtros.categoria);
+    if (filtros.materialId) {
+      const m = relatorio.materiais.find(x => String(x.id) === String(filtros.materialId));
+      chipsFiltros.push(m ? m.desc : 'Material');
+    }
+    if (filtros.termo) chipsFiltros.push(`“${filtros.termo}”`);
 
-    const htmlResumo = `
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-        <div class="p-3 rounded-lg border border-zinc-200 bg-white"><span class="block text-[10px] font-bold uppercase text-zinc-500">Lançamentos</span><strong class="text-lg font-mono">${resumo.lancamentos}</strong></div>
-        <div class="p-3 rounded-lg border border-zinc-200 bg-white"><span class="block text-[10px] font-bold uppercase text-zinc-500">Itens</span><strong class="text-lg font-mono">${resumo.itens}</strong></div>
-        <div class="p-3 rounded-lg border border-zinc-200 bg-white"><span class="block text-[10px] font-bold uppercase text-zinc-500">Quantidade</span><strong class="text-lg font-mono">${formatarNumero(resumo.quantidade)}</strong></div>
-        <div class="p-3 rounded-lg border border-zinc-200 bg-white stock-value-card">
-          <span class="block text-[10px] font-bold uppercase text-zinc-500">Valor total movimentado</span>
-          <strong class="text-lg font-mono">${formatarMoeda(resumo.valor)}</strong>
-          <span class="stock-stock-ref"><i class="fa-solid fa-warehouse"></i> Em estoque: <b>${formatarMoeda(estoqueAtual.valor)}</b> · ${formatarNumero(estoqueAtual.quantidade)} un.</span>
-        </div>
-        <div class="p-3 rounded-lg border border-zinc-200 bg-white border-l-2 border-l-emerald-500"><span class="block text-[10px] font-bold uppercase text-zinc-500">Entradas</span><strong class="text-lg font-mono text-zinc-900">${formatarMoeda(resumo.entradas.valor)}</strong><span class="block text-[10px] text-zinc-500">${formatarNumero(resumo.entradas.qtd)} un.</span></div>
-        <div class="p-3 rounded-lg border border-zinc-200 bg-white border-l-2 border-l-rose-500"><span class="block text-[10px] font-bold uppercase text-zinc-500">Saídas</span><strong class="text-lg font-mono text-zinc-900">${formatarMoeda(resumo.saidas.valor)}</strong><span class="block text-[10px] text-zinc-500">${formatarNumero(resumo.saidas.qtd)} un.</span></div>
-        <div class="p-3 rounded-lg border border-zinc-200 bg-white border-l-2 border-l-slate-400"><span class="block text-[10px] font-bold uppercase text-zinc-500">Interno (saídas)</span><strong class="text-lg font-mono text-zinc-900">${formatarMoeda(resumo.interno.valor)}</strong><span class="block text-[10px] text-zinc-500">${formatarNumero(resumo.interno.qtd)} un. · total mov. ${formatarMoeda(resumo.internoTotal.valor)}</span></div>
-        <div class="p-3 rounded-lg border border-zinc-200 bg-white border-l-2 border-l-amber-500"><span class="block text-[10px] font-bold uppercase text-zinc-500">Externo (saídas)</span><strong class="text-lg font-mono text-zinc-900">${formatarMoeda(resumo.externo.valor)}</strong><span class="block text-[10px] text-zinc-500">${formatarNumero(resumo.externo.qtd)} un. · total mov. ${formatarMoeda(resumo.externoTotal.valor)}</span></div>
+    const previaReclass = (typeof Controlador !== 'undefined' && typeof Controlador.previaReclassificacao === 'function')
+      ? Controlador.previaReclassificacao()
+      : null;
+    const semFiltro = !filtros.de && !filtros.ate && !filtros.tipo && !filtros.destino &&
+      !filtros.clienteId && !filtros.tarefaId && !filtros.fornecedor && !filtros.categoria &&
+      !filtros.materialId && !filtros.termo && incluirContagens;
+    const nCand = previaReclass ? previaReclass.totalCandidatos : 0;
+    const valorCand = previaReclass ? previaReclass.valorCandidatos : 0;
+    const comparativoTotal = nCand > 0 && semFiltro
+      ? { hoje: resumo.valor, depois: Math.max(0, resumo.valor - valorCand), n: nCand }
+      : null;
+    const comparativoEntradas = nCand > 0 && semFiltro
+      ? { hoje: resumo.entradas.valor, depois: Math.max(0, resumo.entradas.valor - valorCand), n: nCand }
+      : null;
+
+    const htmlTotais = `
+      <div class="stock-totals">
+        ${cartaoTotal('stock-total-unificado', 'TOTAL UNIFICADO', porDestino.unificado, true, comparativoTotal)}
+        ${cartaoTotal('stock-total-interno', 'SERVIÇOS INTERNOS', porDestino.interno, false)}
+        ${cartaoTotal('stock-total-externo', 'OBRAS / SERVIÇOS EXTERNOS', porDestino.externo, false)}
+        ${cartaoTotal('stock-total-avulso', 'SEM DESTINO', porDestino.semDestino, false)}
       </div>
+      <div class="stock-kpis">
+        <div class="stock-kpi stock-kpi-entrada"><span>Entradas</span>
+          ${comparativoEntradas
+            ? `<strong>${formatarMoeda(comparativoEntradas.hoje)} <em>hoje</em></strong><small class="stock-kpi-after"><i class="fa-solid fa-arrow-right"></i> ${formatarMoeda(comparativoEntradas.depois)} após converter ${comparativoEntradas.n}</small>`
+            : `<strong>${formatarMoeda(resumo.entradas.valor)}</strong>`}
+          <small>${formatarNumero(resumo.entradas.qtd)} un. · ${resumo.entradas.lancamentos} lanç.</small></div>
+        <div class="stock-kpi stock-kpi-saida"><span>Saídas</span><strong>${formatarMoeda(resumo.saidas.valor)}</strong><small>${formatarNumero(resumo.saidas.qtd)} un. · ${resumo.saidas.lancamentos} lanç.</small></div>
+        <div class="stock-kpi stock-kpi-ajuste"><span>Ajustes</span><strong>${formatarMoeda(resumo.ajustes.valor)}</strong><small>${formatarNumero(resumo.ajustes.qtd)} un. · ${resumo.ajustes.lancamentos} lanç. · contagens convertidas: R$ 0,00</small></div>
+        <div class="stock-kpi stock-kpi-estoque"><span>Em estoque hoje</span><strong>${formatarMoeda(estoqueAtual.valor)}</strong><small>${formatarNumero(estoqueAtual.quantidade)} un. · ${estoqueAtual.itens} itens</small></div>
+      </div>
+      <section class="stock-sd">
+        <header class="stock-sd-head">
+          <div>
+            <h3>SEM DESTINO <b>${formatarMoeda(porDestino.semDestino.valor)}</b></h3>
+            <p>Lançamentos que não pertencem a um cliente/atividade. Estão separados por natureza para não misturar compra, correção e consumo.</p>
+          </div>
+          <span class="stock-sd-sum">${porDestino.semDestino.lancamentos} lanç. · ${porDestino.semDestino.itens} itens · ${formatarNumero(porDestino.semDestino.quantidade)} un.</span>
+        </header>
+        <div class="stock-sd-grid">
+          ${blocoSemDestino('Entradas por nota (compras)', porDestino.comprasNota, 'Compras com nota fiscal e fornecedor, ainda sem obra/atividade vinculada.', 'is-compra')}
+          ${blocoSemDestino('Ajustes', porDestino.ajustes, 'Correções de saldo. As contagens convertidas entram aqui valendo R$ 0,00.', 'is-ajuste')}
+          ${blocoSemDestino('Exclusões', porDestino.exclusoes, 'Materiais excluídos do cadastro; o saldo foi a zero e o ciclo de custo fechou.', 'is-exclusao')}
+          ${blocoSemDestino('Entradas sem vínculo / contagens', porDestino.contagens, 'Contagens antigas lançadas como ENTRADA, ainda não convertidas em AJUSTE.', 'is-contagem')}
+          ${porDestino.saidasAvulsas.lancamentos ? blocoSemDestino('Saídas avulsas', porDestino.saidasAvulsas, 'Consumo lançado sem cliente ou atividade; revise se deveria estar vinculado.', 'is-saida') : ''}
+          ${porDestino.outros.lancamentos ? blocoSemDestino('Outros lançamentos', porDestino.outros, 'Cadastros e movimentos sem classificação de compra, ajuste ou consumo.', 'is-outros') : ''}
+        </div>
+      </section>`;
+
+    const linhasGrupo = grupos.length ? grupos.map(g => `
+      <tr>
+        <td class="stock-cell-main">${escaparAtributo(g.rotulo)}<small>${escaparAtributo(g.detalhe || '')}</small></td>
+        <td class="text-center">${g.lancamentos}</td>
+        <td class="text-center">${g.itens}</td>
+        <td class="text-right">${formatarNumero(g.quantidade)}</td>
+        <td class="text-right"><b>${formatarMoeda(g.valor)}</b></td>
+        <td class="text-right stock-pct"><span style="width:${Math.min(100, Math.max(2, g.percentual))}%"></span>${g.percentual.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%</td>
+      </tr>`).join('') : '<tr><td colspan="6" class="stock-empty-cell">Sem movimentações no período.</td></tr>';
+
+    const linhasTabela = listaDetalhe.map(mov => {
+      const classe = EstoqueIntegracao.classificacaoDoMovimento(mov);
+      const material = porId.get(mov.materialId);
+      const ehContagem = ehEntradaSemVinculo(mov);
+      const destino = EstoqueIntegracao.destinoDoMovimento ? EstoqueIntegracao.destinoDoMovimento(mov) : classe;
+      const origemTexto = ehContagem
+        ? 'Sem vínculo (contagem)'
+        : escaparAttOrigem(mov).replace(/<br>$/, '') + chipOrigem(classe);
+      return `
+        <tr class="stock-row ${ehContagem ? 'stock-row-contagem' : ''}">
+          <td class="stock-cell-date">${formatarParaDDMMAAAA(String(mov.data).slice(0, 10))}<small>${new Date(mov.data).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</small></td>
+          <td class="stock-cell-main">${escaparAtributo(mov.desc)}<small>${material ? escaparAtributo(material.categoria) + ' · ' + escaparAtributo(material.un) : ''}</small></td>
+          <td class="stock-cell-origem">${origemTexto}${mov.tipoOriginal ? '<small class="stock-audit">era ' + escaparAtributo(mov.tipoOriginal) + (mov.reclassificadoMotivo ? ' · ' + escaparAtributo(mov.reclassificadoMotivo) : '') + '</small>' : ''}</td>
+          <td class="text-center">${chipTipo(mov.tipo)}</td>
+          <td class="text-right">${formatarNumero(Math.abs(variacaoDoMovimento(mov)))}</td>
+          <td class="text-right">${formatarMoeda(valorDoMovimento(mov, porId))}</td>
+          <td class="text-center stock-cell-saldo">${formatarNumero(mov.saldoAnterior)} → ${formatarNumero(mov.saldoNovo)}</td>
+          <td class="stock-cell-obs">${escaparAtributo(mov.obs || '—')}</td>
+          <td class="text-center">${(mov.tipo === 'AJUSTE' || mov.tipo === 'CADASTRO')
+            ? `<button type="button" onclick="abrirModalExclusaoAjusteEstoque(${mov.id})" class="stock-link-danger" title="Excluir este ajuste/cadastro do histórico (com senha)">Excluir</button>`
+            : '<span class="stock-dash">—</span>'}</td>
+        </tr>`;
+    }).join('') || '<tr><td colspan="9" class="stock-empty-cell">Nenhuma movimentação encontrada com os filtros atuais.</td></tr>';
+
+    const cartoesMobile = listaDetalhe.map(mov => {
+      const classe = EstoqueIntegracao.classificacaoDoMovimento(mov);
+      const material = porId.get(mov.materialId);
+      return `<article class="stock-mcard ${ehEntradaSemVinculo(mov) ? 'stock-row-contagem' : ''}">
+        <header><span>${formatarParaDDMMAAAA(String(mov.data).slice(0, 10))}</span>${chipTipo(mov.tipo)}</header>
+        <strong>${escaparAtributo(mov.desc)}</strong>
+        <small>${material ? escaparAtributo(material.categoria) : ''} · ${ehEntradaSemVinculo(mov) ? 'Sem vínculo (contagem)' : escaparAtributo(rotuloOrigem(mov))}</small>
+        <div class="stock-mcard-nums">
+          <span>${formatarNumero(Math.abs(variacaoDoMovimento(mov)))} ${material ? escaparAtributo(material.un) : ''}</span>
+          <span>${formatarMoeda(valorDoMovimento(mov, porId))}</span>
+          <span>${formatarNumero(mov.saldoAnterior)} → ${formatarNumero(mov.saldoNovo)}</span>
+        </div>
+        <footer>${chipOrigem(classe)}</footer>
+      </article>`;
+    }).join('') || '<p class="stock-empty-cell">Nenhuma movimentação encontrada.</p>';
+
+    const naturais = [
+      ['todo', 'Todas'], ['interno', 'Interno'], ['externo', 'Externo']
+    ].map(([v, r]) => `<option value="${v}" ${(filtros.destino || 'todo') === v ? 'selected' : ''}>${r}</option>`).join('');
+
+    container.innerHTML = `
+      <div id="stock-reclassificar-area" class="stock-reclassificar-area"></div>
+      ${htmlTotais}
+
+      <div class="stock-report-actions">
+        <button type="button" id="stock-filters-toggle" class="stock-filter-toggle" onclick="alternarPainelFiltrosEstoque()" aria-expanded="${estado.estoquePainelFiltrosAberto ? 'true' : 'false'}">
+          <i class="fa-solid fa-sliders"></i> Filtros <span id="stock-filters-count" class="stock-filters-count stock-filters-count-zero">0</span>
+        </button>
+        <div class="stock-report-links">
+          <button type="button" onclick="exportarRelatorioEstoqueCSV()" class="stock-text-btn"><i class="fa-solid fa-file-csv"></i> CSV</button>
+          <button type="button" onclick="imprimirRelatorioEstoque()" class="stock-text-btn"><i class="fa-solid fa-print"></i> Imprimir</button>
+          <button type="button" onclick="abrirModalLimpezaAjustesEstoque()" class="stock-text-btn stock-text-danger"><i class="fa-solid fa-eraser"></i> Limpar ajustes</button>
+        </div>
+      </div>
+
+      <div class="stock-filters-panel ${estado.estoquePainelFiltrosAberto ? 'aberto' : ''}" id="stock-filters-panel">
+        <div class="stock-filter-quick">
+          <span>Período:</span>
+          <button type="button" onclick="aplicarAtalhoPeriodo(7)">7 dias</button>
+          <button type="button" onclick="aplicarAtalhoPeriodo(30)">30 dias</button>
+          <button type="button" onclick="aplicarAtalhoPeriodo(90)">90 dias</button>
+          <button type="button" onclick="aplicarAtalhoPeriodo('mes')">Mês atual</button>
+          <button type="button" onclick="limparFiltrosEstoque()" class="stock-clear">Limpar filtros</button>
+        </div>
+        <div class="stock-filter-grid">
+          <label><span>De</span><input type="date" id="stock-report-from" onchange="aplicarFiltrosRelatorioEstoque()"></label>
+          <label><span>Até</span><input type="date" id="stock-report-to" onchange="aplicarFiltrosRelatorioEstoque()"></label>
+          <label><span>Tipo</span><select id="stock-report-type" onchange="aplicarFiltrosRelatorioEstoque()"><option value="">Todos</option><option value="ENTRADA">Entrada</option><option value="SAIDA">Saída</option><option value="AJUSTE">Ajuste</option><option value="CADASTRO">Cadastro</option><option value="EXCLUSAO">Exclusão</option></select></label>
+          <label><span>Destino</span><select id="stock-report-destino" onchange="aplicarFiltrosRelatorioEstoque()">${naturais}</select></label>
+          <label><span>Cliente / instalação</span><select id="stock-report-client" onchange="aplicarFiltrosRelatorioEstoque()"></select></label>
+          <label><span>Atividade</span><select id="stock-report-task" onchange="aplicarFiltrosRelatorioEstoque()"></select></label>
+          <label><span>Fornecedor</span><select id="stock-report-supplier" onchange="aplicarFiltrosRelatorioEstoque()"></select></label>
+          <label><span>Categoria</span><select id="stock-report-category" onchange="aplicarFiltrosRelatorioEstoque()"></select></label>
+          <label><span>Material</span><select id="stock-report-material" onchange="aplicarFiltrosRelatorioEstoque()"></select></label>
+          <label class="stock-filter-search"><span>Busca livre</span><input type="search" id="stock-report-search" oninput="aplicarFiltrosRelatorioEstoque()" placeholder="Material, cliente, código, observação..."></label>
+        </div>
+        <div class="stock-filter-foot">
+          <label class="stock-toggle-counts" title="Entradas antigas de contagem, sem nota/instalação/atividade">
+            <input type="checkbox" id="stock-report-include-counts" onchange="alternarIncluirContagensRelatorioEstoque(this.checked)">
+            <span>Incluir entradas sem vínculo (contagens)</span>
+          </label>
+          ${chipsFiltros.length ? `<div class="stock-filter-chips">${chipsFiltros.map(c => `<span>${escaparAtributo(c)}</span>`).join('')}</div>` : '<span class="stock-filter-hint">Sem filtros ativos — mostrando todo o histórico do período.</span>'}
+        </div>
+      </div>
+
       <div class="stock-count-note ${incluirContagens ? 'stock-count-included' : ''}">
         <div class="stock-count-note-main">
           <i class="fa-solid fa-calculator"></i>
           <div>
             <strong>Contagens sem vínculo ${incluirContagens ? '(incluídas nos totais)' : '(excluídas dos totais)'}</strong>
             <span>${contagens.length} lançamento(s) · ${formatarNumero(contagensResumo.quantidade)} un. · ${formatarMoeda(contagensResumo.valor)}</span>
-            <small>Entradas antigas de contagem, lançadas como ENTRADA sem nota/instalação/atividade. Devem ser tratadas como AJUSTE.</small>
+            <small>Converta-as em AJUSTE na área acima para que contem em lançamentos e quantidade sem inflar o valor de compras.</small>
           </div>
         </div>
         <button type="button" class="stock-count-link" onclick="alternarVerContagensRelatorioEstoque()">
           <i class="fa-solid ${apenasContagens ? 'fa-arrow-left' : 'fa-list'}"></i> ${apenasContagens ? 'Voltar ao relatório' : 'Ver quais'}
         </button>
-      </div>`;
-
-    const linhasAtividade = porAtividade.slice(0, 12).map(item => `
-      <tr class="border-b border-zinc-100">
-        <td class="p-2 text-xs">${escaparAtributo(item.rotulo)}<br><span class="text-[10px] text-zinc-400">${escaparAtributo(item.detalhe || '')}</span></td>
-        <td class="p-2 text-center">${chipOrigem(item.classe || 'semVinculo')}</td>
-        <td class="p-2 text-center text-xs font-mono">${item.lancamentos}</td>
-        <td class="p-2 text-right text-xs font-mono">${formatarNumero(item.qtd)}</td>
-        <td class="p-2 text-right text-xs font-mono font-bold">${formatarMoeda(item.valor)}</td>
-      </tr>`).join('') || '<tr><td colspan="5" class="p-3 text-xs text-zinc-400 italic">Sem movimentações no período.</td></tr>';
-
-    const linhasMaterial = porMaterial.slice(0, 12).map(item => `
-      <tr class="border-b border-zinc-100">
-        <td class="p-2 text-xs">${escaparAtributo(item.rotulo)}<br><span class="text-[10px] text-zinc-400">${escaparAtributo(item.detalhe || '')}</span></td>
-        <td class="p-2 text-center text-xs font-mono">${item.lancamentos}</td>
-        <td class="p-2 text-right text-xs font-mono">${formatarNumero(item.qtd)}</td>
-        <td class="p-2 text-right text-xs font-mono font-bold">${formatarMoeda(item.valor)}</td>
-      </tr>`).join('') || '<tr><td colspan="4" class="p-3 text-xs text-zinc-400 italic">Sem movimentações no período.</td></tr>';
-
-    const linhasTabela = listaDetalhe.map(mov => {
-      const classe = EstoqueIntegracao.classificacaoDoMovimento(mov);
-      const material = porId.get(mov.materialId);
-      const ehContagem = ehEntradaSemVinculo(mov);
-      return `
-        <tr class="border-b border-zinc-100 hover:bg-zinc-50/70 ${ehContagem ? 'stock-row-contagem' : ''}">
-          <td class="p-2.5 text-[11px] font-mono whitespace-nowrap">${formatarParaDDMMAAAA(String(mov.data).slice(0, 10))} ${new Date(mov.data).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</td>
-          <td class="p-2.5 text-[11px] text-zinc-600">${escaparAtributo(mov.desc)}<br><span class="text-[10px] text-zinc-400">${material ? escaparAtributo(material.categoria) + ' · ' + escaparAtributo(material.un) : ''}${mov.grupoId ? ' · grupo ' + escaparAtributo(mov.grupoId.slice(-6)) : ''}</span></td>
-          <td class="p-2.5 text-xs">${ehContagem ? chipContagem() : escaparAttOrigem(mov) + chipOrigem(classe)}</td>
-          <td class="p-2.5 text-center">${chipTipo(mov.tipo)}</td>
-          <td class="p-2.5 text-right text-xs font-mono">${formatarNumero(Math.abs(variacaoDoMovimento(mov)))}</td>
-          <td class="p-2.5 text-right text-xs font-mono">${formatarMoeda(EstoqueIntegracao.valorDoMovimento(mov, porId))}</td>
-          <td class="p-2.5 text-center text-[11px] font-mono">${formatarNumero(mov.saldoAnterior)} → ${formatarNumero(mov.saldoNovo)}</td>
-          <td class="p-2.5 text-[11px] text-zinc-500">${escaparAtributo(mov.obs || '—')}</td>
-          <td class="p-2.5 text-center">
-            ${(mov.tipo === 'AJUSTE' || mov.tipo === 'CADASTRO')
-              ? `<button type="button" onclick="abrirModalExclusaoAjusteEstoque(${mov.id})" class="text-[11px] font-semibold text-rose-700 hover:text-rose-900 hover:underline" title="Excluir este ajuste/cadastro do histórico (com senha)">Excluir</button>`
-              : '<span class="text-[11px] text-zinc-300" title="Entradas e saídas reais não podem ser excluídas">—</span>'}
-          </td>
-        </tr>`;
-    }).join('') || `<tr><td colspan="9" class="p-6 text-center text-sm text-zinc-400 italic">Nenhuma movimentação encontrada com os filtros atuais.</td></tr>`;
-
-    container.innerHTML = `
-      ${htmlResumo}
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
-        <div class="bg-white rounded-xl border border-zinc-200 overflow-hidden">
-          <h3 class="text-xs font-bold uppercase text-zinc-600 p-3 border-b border-zinc-100"><i class="fa-solid fa-diagram-project mr-1.5 text-zinc-400"></i> Totais por atividade / instalação</h3>
-          <table class="w-full text-left"><thead class="bg-zinc-50 text-[10px] uppercase text-zinc-500"><tr><th class="p-2">Atividade</th><th class="p-2 text-center">Origem</th><th class="p-2 text-center">Lanç.</th><th class="p-2 text-right">Qtd.</th><th class="p-2 text-right">Valor</th></tr></thead><tbody>${linhasAtividade}</tbody></table>
-        </div>
-        <div class="bg-white rounded-xl border border-zinc-200 overflow-hidden">
-          <h3 class="text-xs font-bold uppercase text-zinc-600 p-3 border-b border-zinc-100"><i class="fa-solid fa-cubes mr-1.5 text-zinc-400"></i> Totais por material</h3>
-          <table class="w-full text-left"><thead class="bg-zinc-50 text-[10px] uppercase text-zinc-500"><tr><th class="p-2">Material</th><th class="p-2 text-center">Lanç.</th><th class="p-2 text-right">Qtd.</th><th class="p-2 text-right">Valor</th></tr></thead><tbody>${linhasMaterial}</tbody></table>
-        </div>
       </div>
-      <div class="bg-white rounded-xl border border-zinc-200 overflow-hidden">
-        <div class="flex flex-wrap items-center justify-between gap-2 p-3 border-b border-zinc-100">
-          <h3 class="text-xs font-bold uppercase text-zinc-600"><i class="fa-solid fa-list mr-1.5 text-zinc-400"></i> Movimentações detalhadas (${listaDetalhe.length})${apenasContagens ? ' — contagens sem vínculo' : ''}</h3>
-          <span class="text-[10px] text-zinc-400">${filtrosAtivos ? 'Filtros: ' + escaparAtributo(filtrosAtivos) : 'Sem filtros'} · Contagens: ${incluirContagens ? 'incluídas' : 'excluídas'}</span>
+
+      <section class="stock-group">
+        <header class="stock-group-head">
+          <h3>Para onde foram os materiais</h3>
+          <div class="stock-seg" role="group" aria-label="Agrupar por">
+            ${Object.entries(ROTULOS_GRUPO).map(([modo, rotulo]) => `<button type="button" data-group-mode="${modo}" onclick="alternarGrupoRelatorio('${modo}')" class="${modoGrupo === modo ? 'stock-seg-ativo' : ''}" aria-pressed="${modoGrupo === modo}">${rotulo}</button>`).join('')}
+          </div>
+        </header>
+        <div class="stock-table-wrap">
+          <table class="stock-table">
+            <thead><tr><th>${ROTULOS_GRUPO[modoGrupo]}</th><th class="text-center">Lanç.</th><th class="text-center">Itens</th><th class="text-right">Qtd.</th><th class="text-right">Valor</th><th class="text-right">% do total</th></tr></thead>
+            <tbody>${linhasGrupo}</tbody>
+          </table>
         </div>
-        <div class="overflow-x-auto">
-          <table class="w-full text-left">
-            <thead class="bg-zinc-50 text-[10px] uppercase text-zinc-500">
-              <tr><th class="p-2.5">Data</th><th class="p-2.5">Material</th><th class="p-2.5">Origem / Serviço</th><th class="p-2.5 text-center">Tipo</th><th class="p-2.5 text-right">Qtd.</th><th class="p-2.5 text-right">Valor</th><th class="p-2.5 text-center">Saldo</th><th class="p-2.5">Obs.</th><th class="p-2.5 text-center">Ações</th></tr>
-            </thead>
+      </section>
+
+      <section class="stock-group">
+        <header class="stock-group-head">
+          <h3>Movimentações detalhadas <b>(${listaDetalhe.length})</b>${apenasContagens ? ' — contagens sem vínculo' : ''}</h3>
+          <span class="stock-group-sub">${chipsFiltros.length ? escaparAtributo(chipsFiltros.join(' · ')) : 'Sem filtros'} · contagens ${incluirContagens ? 'incluídas' : 'excluídas'}</span>
+        </header>
+        <div class="stock-table-wrap stock-table-detail">
+          <table class="stock-table">
+            <thead><tr><th>Data</th><th>Material</th><th>Origem / destino</th><th class="text-center">Tipo</th><th class="text-right">Qtd.</th><th class="text-right">Valor</th><th class="text-center">Saldo</th><th>Obs.</th><th class="text-center">Ações</th></tr></thead>
             <tbody>${linhasTabela}</tbody>
           </table>
         </div>
-      </div>`;
+        <div class="stock-mlist">${cartoesMobile}</div>
+      </section>`;
+
+    if (typeof carregarReclassificacaoContagens === 'function') {
+      setTimeout(() => { try { carregarReclassificacaoContagens(); } catch (_) {} }, 0);
+    }
   }
 
   function escaparAttOrigem(mov) {
@@ -862,9 +1076,8 @@ Object.assign(Visao, (() => {
         </header>
 
         <div class="sm-body">
-          <!-- Operação: segmented control de 1 toque (o hidden mantém o contrato do controlador) -->
-          <div class="sm-block">
-            <div class="sm-label-row"><span class="sm-label">Operação</span><span class="sm-hint">Escolha o efeito no saldo</span></div>
+          <!-- Operação: segmented control compacto (o hidden mantém o contrato do controlador) -->
+          <div class="sm-ops-row">
             <div class="sm-ops" role="group" aria-label="Tipo de movimentação">
               <button type="button" class="sm-op sm-op-saida sm-op-ativa" data-tipo="SAIDA" onclick="definirTipoMovimentacaoEstoque('SAIDA')" aria-pressed="true">
                 <i class="fa-solid fa-arrow-up-from-bracket"></i><span>Saída</span>
@@ -877,68 +1090,69 @@ Object.assign(Visao, (() => {
               </button>
             </div>
             <input type="hidden" id="stock-move-type" value="SAIDA">
+            <span class="sm-shortcuts"><kbd>/</kbd> buscar <kbd>Ctrl</kbd>+<kbd>Enter</kbd> confirmar</span>
           </div>
 
-          <!-- Combobox de material com busca em tempo real -->
-          <div class="sm-block">
-            <div class="sm-label-row">
+          <!-- Linha única de lançamento (desktop). No celular empilha em 3 toques. -->
+          <div class="sm-entry" id="stock-entry-row">
+            <div class="sm-entry-field sm-entry-material">
               <label class="sm-label" for="stock-move-search">Material</label>
-              <span class="sm-hint"><kbd>/</kbd> buscar · <kbd>↑</kbd><kbd>↓</kbd> navegar · <kbd>Enter</kbd> escolher</span>
-            </div>
-            <div class="sm-combobox">
-              <div class="sm-search">
-                <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-                <input type="search" id="stock-move-search" role="combobox" aria-autocomplete="list"
-                       aria-controls="stock-move-results" aria-expanded="false" autocomplete="off"
-                       placeholder="Buscar por descrição, categoria ou código..."
-                       oninput="filtrarMateriaisMovimentacaoEstoque()"
-                       onfocus="abrirResultadosMateriaisEstoque()"
-                       onkeydown="teclaBuscaMaterialEstoque(event)">
-                <button type="button" id="stock-move-search-clear" class="sm-search-clear" onclick="limparBuscaMaterialEstoque()" aria-label="Limpar busca de material">
-                  <i class="fa-solid fa-xmark"></i>
-                </button>
+              <div class="sm-combobox">
+                <div class="sm-search">
+                  <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                  <input type="search" id="stock-move-search" role="combobox" aria-autocomplete="list"
+                         aria-controls="stock-move-results" aria-expanded="false" autocomplete="off"
+                         placeholder="Buscar por descrição, categoria ou código..."
+                         oninput="filtrarMateriaisMovimentacaoEstoque()"
+                         onfocus="abrirResultadosMateriaisEstoque()"
+                         onkeydown="teclaBuscaMaterialEstoque(event)">
+                  <button type="button" id="stock-move-search-clear" class="sm-search-clear" onclick="limparBuscaMaterialEstoque()" aria-label="Limpar busca de material">
+                    <i class="fa-solid fa-xmark"></i>
+                  </button>
+                </div>
+                <div id="stock-move-results" class="sm-results" role="listbox" aria-label="Materiais encontrados"></div>
               </div>
-              <div id="stock-move-results" class="sm-results" role="listbox" aria-label="Materiais encontrados"></div>
+              <div id="stock-move-selected" class="sm-selected" aria-live="polite"></div>
+              <select id="stock-move-material" class="sm-native-select" aria-hidden="true" tabindex="-1"></select>
             </div>
-            <div id="stock-move-selected" class="sm-selected" aria-live="polite"></div>
-            <select id="stock-move-material" class="sm-native-select" aria-hidden="true" tabindex="-1"></select>
+
+            <div class="sm-entry-field sm-entry-qty">
+              <label class="sm-label" for="stock-move-qty" id="stock-move-qty-label">Qtd.</label>
+              <div class="sm-stepper">
+                <button type="button" class="sm-step" onclick="passoQuantidadeMovimentacaoEstoque(-1,event)" aria-label="Diminuir quantidade" tabindex="-1">−</button>
+                <input type="number" id="stock-move-qty" step="any" min="0" inputmode="decimal" placeholder="0"
+                       oninput="atualizarPreviewEstoque()" onkeydown="teclaQuantidadeEstoque(event)">
+                <button type="button" class="sm-step" onclick="passoQuantidadeMovimentacaoEstoque(1,event)" aria-label="Aumentar quantidade" tabindex="-1">+</button>
+              </div>
+            </div>
+
+            <div class="sm-entry-field sm-entry-cost">
+              <span class="sm-label">Custo unit.</span>
+              <output id="stock-move-unit-cost" class="sm-unit-cost">—</output>
+            </div>
+
+            <button type="button" class="sm-add" onclick="adicionarItemMovimentacaoEstoque()" title="Adicionar à lista (Enter)">
+              <i class="fa-solid fa-plus"></i><span>Adicionar</span>
+            </button>
           </div>
 
-          <!-- Quantidade com steppers, chips e prévia de saldo -->
-          <div class="sm-block sm-qty-block">
-            <div class="sm-label-row">
-              <label class="sm-label" for="stock-move-qty" id="stock-move-qty-label">Quantidade</label>
-              <span class="sm-hint">Enter adiciona à lista</span>
-            </div>
-            <div class="sm-stepper">
-              <button type="button" class="sm-step" onclick="passoQuantidadeMovimentacaoEstoque(-1,event)" aria-label="Diminuir quantidade">−</button>
-              <input type="number" id="stock-move-qty" step="any" min="0" inputmode="decimal" placeholder="0"
-                     oninput="atualizarPreviewEstoque()" onkeydown="teclaQuantidadeEstoque(event)">
-              <button type="button" class="sm-step" onclick="passoQuantidadeMovimentacaoEstoque(1,event)" aria-label="Aumentar quantidade">+</button>
-            </div>
-            <div class="sm-chips" role="group" aria-label="Quantidades rápidas">
-              <button type="button" onclick="definirQuantidadeMovimentacaoEstoque(1)">1</button>
-              <button type="button" onclick="definirQuantidadeMovimentacaoEstoque(5)">5</button>
-              <button type="button" onclick="definirQuantidadeMovimentacaoEstoque(10)">10</button>
-              <button type="button" id="stock-move-qty-total" onclick="definirQuantidadeMovimentacaoEstoque('saldo')">Saldo total</button>
-            </div>
-            <p id="stock-move-preview" class="sm-preview" aria-live="polite">Selecione um material e informe a quantidade.</p>
+          <div class="sm-chips sm-qty-quick" role="group" aria-label="Quantidades rápidas">
+            <button type="button" onclick="definirQuantidadeMovimentacaoEstoque(1)">1</button>
+            <button type="button" onclick="definirQuantidadeMovimentacaoEstoque(5)">5</button>
+            <button type="button" onclick="definirQuantidadeMovimentacaoEstoque(10)">10</button>
+            <button type="button" id="stock-move-qty-total" onclick="definirQuantidadeMovimentacaoEstoque('saldo')">Saldo total</button>
           </div>
 
-          <button type="button" class="sm-add" onclick="adicionarItemMovimentacaoEstoque()">
-            <i class="fa-solid fa-plus"></i><span>Adicionar à lista</span><kbd>Enter</kbd>
-          </button>
+          <p id="stock-move-preview" class="sm-preview" aria-live="polite">Selecione um material e informe a quantidade.</p>
 
-          <!-- Itens lançados: linhas compactas, quantidade editável -->
-          <div class="sm-block sm-lines-block">
-            <div class="sm-label-row">
-              <span class="sm-label">Itens desta movimentação</span>
-              <span class="sm-hint"><span id="stock-move-count">0</span> item(ns)</span>
-            </div>
-            <div id="stock-move-lines" class="sm-lines"></div>
+          <!-- Itens lançados: uma lista, sem moldura de card -->
+          <div class="sm-lines-head">
+            <span class="sm-label">Itens desta movimentação</span>
+            <span class="sm-hint"><b id="stock-move-count">0</b> item(ns) · <kbd>Tab</kbd>/<kbd>↑</kbd><kbd>↓</kbd> navega · <kbd>Enter</kbd> aplica</span>
           </div>
+          <div id="stock-move-lines" class="sm-lines"></div>
 
-          <!-- Observação recolhida + atalhos de texto -->
+          <!-- Observação recolhida -->
           <details class="sm-obs" id="stock-move-obs-details">
             <summary><span><i class="fa-regular fa-comment-dots"></i> Observação <small>(opcional)</small></span><i class="fa-solid fa-chevron-down"></i></summary>
             <div class="sm-obs-body">
@@ -979,47 +1193,18 @@ Object.assign(Visao, (() => {
     modo: 'innerHTML',
     id: 'tab-estoque-relatorio',
     html: `
-      <div class="bg-white p-4 rounded-xl border border-zinc-200 shadow-2xs space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="stock-report-shell">
+        <header class="stock-report-head">
           <div>
-            <h2 class="text-sm font-bold text-zinc-900 uppercase tracking-wide flex items-center">
-              <i class="fa-solid fa-arrow-right-arrow-left text-zinc-400 mr-2"></i> Relatório de Movimentações de Estoque
-            </h2>
-            <p class="text-[11px] text-zinc-500 mt-0.5">Complete, filtrável por período, serviço interno/externo, atividade e material. Valores calculados pelo preço unitário do material no lançamento.</p>
+            <h2>Relatório de movimentações</h2>
+            <p>Totais unificados, serviços internos e obras externas. Filtre, agrupe e exporte sem perder o vínculo de origem.</p>
           </div>
-          <div class="flex items-center gap-2 flex-wrap">
-            <button type="button" onclick="abrirConferenciaEstoque()" class="btn btn-tonal" title="Comparar o estoque local com o D1"><i class="fa-solid fa-scale-balanced text-zinc-400"></i><span>Conferência de estoque</span></button>
-            <label class="stock-toggle-counts" title="Entradas antigas de contagem, sem nota/instalação/atividade">
-              <input type="checkbox" id="stock-report-include-counts" onchange="alternarIncluirContagensRelatorioEstoque(this.checked)">
-              <span>Incluir entradas sem vínculo (contagens)</span>
-            </label>
-            <button type="button" onclick="limparFiltrosRelatorioEstoque()" class="chip-status">Limpar filtros</button>
-            <button type="button" onclick="exportarRelatorioEstoqueCSV()" class="btn btn-tonal"><i class="fa-solid fa-file-csv text-zinc-400"></i><span>CSV</span></button>
-            <button type="button" onclick="imprimirRelatorioEstoque()" class="btn btn-primary"><i class="fa-solid fa-print"></i><span>Imprimir / PDF</span></button>
-            <button type="button" onclick="abrirModalLimpezaAjustesEstoque()" class="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 transition-colors" title="Remover do histórico os AJUSTE/CADASTRO do filtro atual (com senha)">
-              <i class="fa-solid fa-eraser"></i><span>Limpar ajustes filtrados</span>
-            </button>
+          <div class="stock-report-head-actions">
+            <button type="button" onclick="abrirConferenciaEstoque()" class="btn btn-tonal" title="Comparar o estoque local com o D1"><i class="fa-solid fa-scale-balanced"></i><span>Conferência</span></button>
           </div>
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 pt-2 border-t border-zinc-100">
-          <label class="block"><span class="block text-[10px] font-bold uppercase text-zinc-500 mb-1">De</span><input type="date" id="stock-report-from" onchange="aplicarFiltrosRelatorioEstoque()" class="w-full text-xs font-mono border border-zinc-300 rounded-lg px-2 py-2 bg-white"></label>
-          <label class="block"><span class="block text-[10px] font-bold uppercase text-zinc-500 mb-1">Até</span><input type="date" id="stock-report-to" onchange="aplicarFiltrosRelatorioEstoque()" class="w-full text-xs font-mono border border-zinc-300 rounded-lg px-2 py-2 bg-white"></label>
-          <label class="block"><span class="block text-[10px] font-bold uppercase text-zinc-500 mb-1">Tipo</span><select id="stock-report-type" onchange="aplicarFiltrosRelatorioEstoque()" class="w-full text-xs border border-zinc-300 rounded-lg px-2 py-2 bg-white"><option value="">Todos</option><option value="ENTRADA">Entrada</option><option value="SAIDA">Saída</option><option value="AJUSTE">Ajuste</option><option value="CADASTRO">Cadastro</option><option value="EXCLUSAO">Exclusão</option></select></label>
-          <label class="block"><span class="block text-[10px] font-bold uppercase text-zinc-500 mb-1">Origem</span><select id="stock-report-origin" onchange="aplicarFiltrosRelatorioEstoque()" class="w-full text-xs border border-zinc-300 rounded-lg px-2 py-2 bg-white"><option value="">Todas</option><option value="interno">Serviço interno</option><option value="externo">Obra externa</option><option value="nota">Nota fiscal</option><option value="semVinculo">Sem vínculo</option></select></label>
-          <label class="block"><span class="block text-[10px] font-bold uppercase text-zinc-500 mb-1">Categoria</span><select id="stock-report-category" onchange="aplicarFiltrosRelatorioEstoque()" class="w-full text-xs border border-zinc-300 rounded-lg px-2 py-2 bg-white"></select></label>
-          <label class="block"><span class="block text-[10px] font-bold uppercase text-zinc-500 mb-1">Material</span><select id="stock-report-material" onchange="aplicarFiltrosRelatorioEstoque()" class="w-full text-xs border border-zinc-300 rounded-lg px-2 py-2 bg-white"></select></label>
-        </div>
-        <div class="flex flex-wrap items-center gap-2">
-          <div class="relative flex-1 min-w-[220px]">
-            <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 text-xs"></i>
-            <input type="search" id="stock-report-search" oninput="aplicarFiltrosRelatorioEstoque()" placeholder="Buscar material, observação, cliente, código ou atividade..." class="w-full pl-8 pr-3 py-2 text-xs border border-zinc-300 rounded-lg bg-white">
-          </div>
-          <button type="button" onclick="exportarRelatorioEstoqueCSV()" class="text-[11px] font-semibold text-zinc-600 hover:text-zinc-900 underline">Baixar CSV do filtro atual</button>
-        </div>
+        </header>
+        <div id="stock-report-body" class="stock-report-body"></div>
       </div>
-
-      <div id="stock-report-body" class="space-y-3.5"></div>
     `
   });
 

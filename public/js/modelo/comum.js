@@ -21,6 +21,9 @@ const Constantes = {
        normalizarCliente/normalizarTarefa fazem a migração dos dados antigos. */
     VERSAO_DOS_DADOS: 6,
 
+    /* ---- Custo médio por camadas ---- */
+    CUSTO_MEDIO_VALIDADE_DIAS: 180, // camada mais antiga perde peso no cálculo
+
     /* ---- Autorização de registros retroativos ---- */
     SENHA_RETROATIVA: '18192320',
     TOLERANCIA_IMEDIATA_MIN: 5, // até 5 min antes de "agora" ainda conta como registro imediato
@@ -159,8 +162,12 @@ const Estado = {
     estoqueLinhas: [], // itens ainda não confirmados no modal
     estoqueAjustesParaLimpar: [], // ids de AJUSTE/CADASTRO selecionados para limpeza
     estoqueFiltrosRelatorio: {
-      de: '', ate: '', tipo: '', origem: '', categoria: '', materialId: '', termo: ''
-    }
+      de: '', ate: '', tipo: '', destino: '', origem: '', clienteId: '', tarefaId: '',
+      fornecedor: '', categoria: '', materialId: '', termo: '',
+      incluirContagens: true, apenasContagens: false, agruparPor: 'cliente'
+    },
+    estoquePainelFiltrosAberto: false,
+    reclassificacaoEstoque: null
 };
 
 /* ---------------- Utilidades de texto e data ---------------- */

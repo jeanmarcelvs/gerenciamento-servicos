@@ -202,7 +202,7 @@ function statementsDeEstoque(db, estoque) {
   const statements = [];
   const contagem = {
     materiais: 0, movimentacoes: 0, fornecedores: 0, precos: 0, codigos: 0,
-    categorias: 0, unidades: 0, cotacaoItens: 0
+    categorias: 0, unidades: 0, cotacaoItens: 0, camadas: 0
   };
 
   // Catálogos primeiro (FK dos materiais). Inclui valores usados nos materiais.
@@ -271,6 +271,10 @@ function statementsDeEstoque(db, estoque) {
       categoria: str(m.categoria, 80) || 'Outros',
       un: (str(m.un, 10) || 'UN').toUpperCase(),
       preco_unitario: num(m.precoUnitario),
+      ciclo_custo: Math.max(1, int(m.cicloCusto) || 1),
+      ciclo_fechado_em: str(m.cicloFechadoEm, 40),
+      preco_anterior: num(m.precoAnterior),
+      custo_medio_em: str(m.custoMedioEm, 40),
       qtd_estoque: num(m.qtdEstoque),
       qtd_minima: num(m.qtdMinima),
       descricao_original: str(m.descricaoOriginal, 1000),
@@ -299,7 +303,10 @@ function statementsDeEstoque(db, estoque) {
       valor_unitario: num(mov.valorUnitario),
       grupo_id: str(mov.grupoId, 80),
       origem_json: jsonSeguro(mov.origem === undefined ? null : mov.origem, 'null'),
-      obs: str(mov.obs, 2000)
+      obs: str(mov.obs, 2000),
+      tipo_original: str(mov.tipoOriginal, 20),
+      reclassificado_em: str(mov.reclassificadoEm, 40),
+      reclassificado_motivo: str(mov.reclassificadoMotivo, 500)
     };
     if (id) linha.id = id;
     else linha.id = 100000000 + indice; // faixa improvável para não colidir
@@ -321,6 +328,7 @@ function statementsDeEstoque(db, estoque) {
       descricao_fornecedor: str(p.descricaoFornecedor, 200),
       un_fornecedor: str(p.unFornecedor, 8).toUpperCase(),
       preco: num(p.preco),
+      quantidade: num(p.quantidade),
       data: str(p.data, 30),
       documento_id: str(p.documentoId, 120),
       documento_numero: str(p.documentoNumero, 60),
@@ -347,6 +355,30 @@ function statementsDeEstoque(db, estoque) {
       atualizado_em: str(c.atualizadoEm, 40) || agoraISO()
     }, ['id']));
     contagem.codigos += 1;
+  });
+
+  // Camadas de custo (v7): espelho do localStorage. Upsert por id.
+  listaSegura(estoque.camadasCusto).forEach((c) => {
+    if (!c || typeof c !== 'object') return;
+    const materialId = int(c.materialId);
+    if (!idsMateriais.has(materialId)) return;
+    const id = c.id ? String(c.id) : novoId('cm_');
+    statements.push(stmtUpsert(db, 'estoque_camadas_custo', {
+      id,
+      material_id: materialId,
+      ciclo: Math.max(1, int(c.ciclo) || 1),
+      fornecedor_id: str(c.fornecedorId, 80),
+      fornecedor_nome: str(c.fornecedorNome, 200),
+      quantidade: num(c.quantidade),
+      quantidade_restante: num(c.quantidadeRestante),
+      preco_unitario: num(c.precoUnitario),
+      data: str(c.data, 40),
+      documento: str(c.documento, 120),
+      descricao_original: str(c.descricaoOriginal, 300),
+      criado_em: str(c.criadoEm, 40) || agoraISO(),
+      encerrada_em: str(c.encerradaEm, 40)
+    }, ['id']));
+    contagem.camadas += 1;
   });
 
   // Cotação: rascunho, substituído por inteiro.
@@ -432,7 +464,7 @@ export function importar(request, env) {
     const contagem = {
       clientes: 0, tarefas: 0, historicos: 0, observacoes: 0,
       materiais: 0, movimentacoes: 0, fornecedores: 0, precos: 0, codigos: 0,
-      categorias: 0, unidades: 0, cotacaoItens: 0
+      categorias: 0, unidades: 0, cotacaoItens: 0, camadas: 0
     };
 
     const statements = [];

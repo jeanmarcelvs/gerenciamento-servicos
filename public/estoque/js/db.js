@@ -4,7 +4,7 @@
  */
 
 const STORAGE_KEY = "estoque_materiais_wallbox_db";
-const CURRENT_SCHEMA_VERSION = "1.6.0";
+const CURRENT_SCHEMA_VERSION = "1.7.0";
 // Arquivo usado SOMENTE na primeira abertura (quando o navegador ainda não tem dados salvos)
 const ARQUIVO_CARGA_INICIAL = "data/estoque_inicial.json";
 
@@ -48,6 +48,10 @@ window.EstoqueDB = {
             // Mantém o último preço praticado em cada documento, sem alterar
             // o preço unitário do catálogo.
             precosFornecedor: [],
+            /* Camadas de custo (v7): uma por entrada com fornecedor/nota.
+               Cada camada guarda a quantidade restante e o ciclo. */
+            camadasCusto: [],
+            camadasCustoVersao: 1,
             categorias: [],
             unidades: [],
             cotacao: this.cotacaoBase()
@@ -644,6 +648,9 @@ window.EstoqueDB = {
             descricaoFornecedor: String(registro.descricaoFornecedor || '').replace(/\s+/g, ' ').trim().slice(0, 200),
             unFornecedor: String(registro.unFornecedor || '').trim().toUpperCase().slice(0, 8),
             preco: Math.round(preco * 10000) / 10000,
+            // Quantidade comprada (unidade de estoque). Usada no histórico
+            // por fornecedor e no custo médio por camadas.
+            quantidade: Math.max(0, lerNumero(registro.quantidade ?? registro.qtde) || 0),
             data,
             documentoId: String(registro.documentoId || '').trim().slice(0, 120),
             documentoNumero: String(registro.documentoNumero || '').trim().slice(0, 60),
@@ -670,7 +677,8 @@ window.EstoqueDB = {
             String(registro.preco),
             String(registro.documentoId || '').toLowerCase(),
             String(registro.documentoNumero || '').toLowerCase(),
-            String(registro.data || '')
+            String(registro.data || ''),
+            String(registro.quantidade || 0)
         ].join('|');
     },
 
@@ -693,6 +701,72 @@ window.EstoqueDB = {
             db.precosFornecedor.splice(0, db.precosFornecedor.length - LIMITE_PRECOS_FORNECEDOR);
         }
         return registro;
+    },
+
+    /* ---------------- Custo médio por camadas (v7) ----------------
+     * A regra completa vive em js/modelo/custo-medio.js (CustoMedio).
+     * Aqui só persistimos o estado no objeto db e recalculamos o preço
+     * do catálogo. NUNCA alteramos valorUnitario de movimentações passadas.
+     */
+    _garantirCamadas(db) {
+        if (!db || !Array.isArray(db.camadasCusto)) db.camadasCusto = [];
+        return db.camadasCusto;
+    },
+
+    obterCamadasMaterial(materialId) {
+        const db = this.carregar();
+        const id = parseInt(materialId);
+        return (db.camadasCusto || [])
+            .filter(c => Number(c.materialId) === id)
+            .sort((a, b) => String(a.data || a.criadoEm).localeCompare(String(b.data || b.criadoEm)));
+    },
+
+    /** Custo médio ponderado pelas quantidades restantes das camadas válidas. */
+    custoMedioPonderado(materialId) {
+        const db = this.carregar();
+        const material = (db.materiais || []).find(m => m.id === parseInt(materialId));
+        if (!material) return 0;
+        const resultado = typeof CustoMedio !== 'undefined'
+            ? CustoMedio.calcularCustoMedio(db.camadasCusto || [], material.id, { material })
+            : null;
+        return resultado ? resultado.custo : (Number(material.precoUnitario) || 0);
+    },
+
+    /** Resumo completo do item para o cadastro (custo, ciclo, fornecedores). */
+    obterResumoCustoMaterial(materialId) {
+        const db = this.carregar();
+        const material = (db.materiais || []).find(m => m.id === parseInt(materialId));
+        if (!material || typeof CustoMedio === 'undefined') return null;
+        return CustoMedio.resumoMaterial(db.camadasCusto || [], material);
+    },
+
+    /** Recalcula o preço do catálogo a partir das camadas e grava auditoria. */
+    _recalcularPrecoMaterial(db, materialId, quando) {
+        const material = (db.materiais || []).find(m => m.id === parseInt(materialId));
+        if (!material || typeof CustoMedio === 'undefined') return null;
+        const resultado = CustoMedio.calcularCustoMedio(db.camadasCusto || [], material.id, { material });
+        if (!resultado || resultado.referencia) return null;
+        const anterior = Number(material.precoUnitario) || 0;
+        if (Math.abs(anterior - resultado.custo) > 1e-9) material.precoAnterior = anterior;
+        material.precoUnitario = resultado.custo;
+        material.custoMedioEm = quando || new Date().toISOString();
+        return resultado.custo;
+    },
+
+    /** Aplica consumo/entrada de camadas para uma movimentação já validada. */
+    _aplicarCamadasMovimento(db, material, tipo, qtd, dados = {}) {
+        if (!material || typeof CustoMedio === 'undefined') return;
+        const camadas = this._garantirCamadas(db);
+        CustoMedio.aplicarMovimento(camadas, material, tipo, qtd, {
+            saldoAnterior: dados.saldoAnterior,
+            saldoNovo: dados.saldoNovo,
+            precoReferencia: Number(material.precoUnitario) || 0,
+            // ENTRADA lançada fora da nota fiscal não tem fornecedor/NF:
+            // cria camada sem fornecedor ao preço do lançamento.
+            semNota: tipo === 'ENTRADA',
+            data: dados.data || new Date().toISOString()
+        });
+        this._recalcularPrecoMaterial(db, material.id, dados.data);
     },
 
     /** Versão pública: registra e grava um preço de fornecedor. */
@@ -803,6 +877,7 @@ window.EstoqueDB = {
                 Array.isArray(parsed.materiais) && Array.isArray(parsed.movimentacoes) &&
                 Array.isArray(parsed.categorias) && Array.isArray(parsed.unidades) &&
                 Array.isArray(parsed.precosFornecedor) &&
+                Array.isArray(parsed.camadasCusto) &&
                 parsed.cotacao && typeof parsed.cotacao === 'object' && Array.isArray(parsed.cotacao.itens) &&
                 Array.isArray(parsed.cotacao.alocacoes)) {
                 return parsed;
@@ -924,7 +999,11 @@ window.EstoqueDB = {
                 valorUnitario: Math.max(0, num(m.valorUnitario)),
                 grupoId: String(m.grupoId || ''),
                 origem: normalizarOrigem(m.origem),
-                obs: String(m.obs || "")
+                obs: String(m.obs || ""),
+                // Reclassificação auditável de contagens (ENTRADA sem vínculo).
+                tipoOriginal: String(m.tipoOriginal || ''),
+                reclassificadoEm: String(m.reclassificadoEm || ''),
+                reclassificadoMotivo: String(m.reclassificadoMotivo || '')
             }));
 
         // Cadastros de categorias e unidades (únicos, sem diferenciar maiúsculas/minúsculas)
@@ -953,6 +1032,24 @@ window.EstoqueDB = {
         materiais.forEach(m => {
             m.categoria = categorias.find(c => chave(c) === chave(m.categoria)) || m.categoria;
             m.un = String(m.un).trim().toUpperCase();
+        });
+
+        /* ---------------- Camadas de custo (v7) ----------------
+         * O que veio do localStorage/D1 é normalizado. Bases antigas (sem o
+         * campo) são reconstruídas UMA vez a partir do histórico, sem alterar
+         * movimentações nem saldos. A regra fica em js/modelo/custo-medio.js. */
+        let camadasCusto = (typeof CustoMedio !== 'undefined')
+            ? CustoMedio.normalizarLista(db.camadasCusto)
+            : (Array.isArray(db.camadasCusto) ? db.camadasCusto : []);
+        const temEntradas = movimentacoes.some(m => String(m.tipo || '').toUpperCase() === 'ENTRADA');
+        if (typeof CustoMedio !== 'undefined' &&
+            (!Array.isArray(db.camadasCusto) || (camadasCusto.length === 0 && temEntradas))) {
+            materiais.forEach(m => { m.cicloCusto = 1; m.cicloFechadoEm = ''; });
+            camadasCusto = CustoMedio.reconstruir({ materiais, movimentacoes });
+        }
+        materiais.forEach(m => {
+            m.cicloCusto = Math.max(1, parseInt(m.cicloCusto, 10) || 1);
+            m.cicloFechadoEm = String(m.cicloFechadoEm || '');
         });
 
         return {
@@ -1001,6 +1098,8 @@ window.EstoqueDB = {
                 }))
                 .filter(c => c.fornecedorId && c.materialId && c.codigo),
             precosFornecedor: this.normalizarPrecosFornecedor(db.precosFornecedor),
+            camadasCusto,
+            camadasCustoVersao: 1,
             categorias,
             unidades,
             cotacao: this.normalizarCotacao(db.cotacao)
@@ -1210,6 +1309,54 @@ window.EstoqueDB = {
         return { ok: true, removidos: removidos.length };
     },
 
+    /* ---------- Reclassificação de contagens (ENTRADA sem vínculo) ----------
+     * Converte o tipo efetivo para AJUSTE preservando quantidade, saldo
+     * anterior e saldo novo. A auditoria fica no próprio lançamento e o
+     * desfazer restaura o tipo ENTRADA. Nada é aplicado silenciosamente.
+     */
+    contagensReclassificaveis() {
+        const db = this.carregar();
+        return (db.movimentacoes || []).filter(mov => {
+            if (String(mov.tipo || '').toUpperCase() !== 'ENTRADA') return false;
+            const origem = mov.origem;
+            if (!origem) return true;
+            if (origem.tipo === 'nota') return false;
+            return !origem.clienteId && !origem.tarefaId;
+        });
+    },
+
+    reclassificarContagem(id, motivo) {
+        const db = this.carregar();
+        const mov = (db.movimentacoes || []).find(m => Number(m.id) === Number(id));
+        if (!mov) return { ok: false, erro: 'Movimentação não encontrada.' };
+        const motivoLimpo = String(motivo || '').trim();
+        if (motivoLimpo.length < 5) return { ok: false, erro: 'Informe um motivo com pelo menos 5 caracteres.' };
+        if (String(mov.tipo).toUpperCase() !== 'ENTRADA') return { ok: false, erro: 'Somente ENTRADA pode ser reclassificada.' };
+        const origem = mov.origem;
+        const semVinculo = !origem || (origem.tipo !== 'nota' && !origem.clienteId && !origem.tarefaId);
+        if (!semVinculo) return { ok: false, erro: 'Somente ENTRADA sem vínculo (contagem) pode ser reclassificada.' };
+        if (mov.tipoOriginal) return { ok: false, erro: 'Esta movimentação já foi reclassificada.' };
+        mov.tipo = 'AJUSTE';
+        mov.tipoOriginal = 'ENTRADA';
+        mov.reclassificadoEm = new Date().toISOString();
+        mov.reclassificadoMotivo = motivoLimpo;
+        if (!this.salvar(db)) return { ok: false, erro: 'Falha ao gravar os dados.' };
+        return { ok: true, movimento: mov };
+    },
+
+    desfazerReclassificacao(id, motivo) {
+        const db = this.carregar();
+        const mov = (db.movimentacoes || []).find(m => Number(m.id) === Number(id));
+        if (!mov) return { ok: false, erro: 'Movimentação não encontrada.' };
+        if (mov.tipo !== 'AJUSTE' || !mov.tipoOriginal) return { ok: false, erro: 'Este lançamento não é uma contagem reclassificada.' };
+        mov.tipo = 'ENTRADA';
+        mov.tipoOriginal = '';
+        mov.reclassificadoEm = '';
+        mov.reclassificadoMotivo = 'Reclassificação desfeita: ' + (String(motivo || '').trim() || 'ação do usuário');
+        if (!this.salvar(db)) return { ok: false, erro: 'Falha ao gravar os dados.' };
+        return { ok: true, movimento: mov };
+    },
+
     /* ---------- Operações de negócio ---------- */
     movimentar(id, tipo, valor, obs = "", origem = null) {
         const db = this.carregar();
@@ -1234,11 +1381,13 @@ window.EstoqueDB = {
         }
 
         item.qtdEstoque = novo;
+        const precoNoLancamento = Number(item.precoUnitario) || 0;
         this.registrarMovimentacao(db, {
             materialId: item.id, desc: item.desc, tipo,
             qtd: this.arredondar(valor), saldoAnterior: anterior, saldoNovo: novo,
-            valorUnitario: item.precoUnitario, origem, obs
+            valorUnitario: precoNoLancamento, origem, obs
         });
+        this._aplicarCamadasMovimento(db, item, tipo, valor, { saldoAnterior: anterior, saldoNovo: novo });
         if (!this.salvar(db)) return { ok: false, erro: "Falha ao gravar os dados." };
         return { ok: true, item, anterior, novo };
     },
@@ -1281,14 +1430,16 @@ window.EstoqueDB = {
             } else novo = this.arredondar(entrada.qtd);
 
             item.qtdEstoque = novo;
+            const precoNoLancamento = Number(item.precoUnitario) || 0;
             const movimento = {
                 materialId: item.id, desc: item.desc, tipo,
                 qtd: entrada.qtd, saldoAnterior: anterior, saldoNovo: novo,
-                valorUnitario: item.precoUnitario, origem, obs, grupoId
+                valorUnitario: precoNoLancamento, origem, obs, grupoId
             };
             this.registrarMovimentacao(db, movimento);
             movimentos.push(movimento);
-            totalValor += entrada.qtd * (Number(item.precoUnitario) || 0);
+            totalValor += entrada.qtd * precoNoLancamento;
+            this._aplicarCamadasMovimento(db, item, tipo, entrada.qtd, { saldoAnterior: anterior, saldoNovo: novo });
         }
 
         if (!this.salvar(db)) return { ok: false, erro: "Falha ao gravar os dados." };
@@ -1567,6 +1718,7 @@ window.EstoqueDB = {
         let totalValor = 0;
         let descricoesAdicionadas = 0;
         const descricoesVistas = new Set();
+        const materiaisComCusto = new Set();
 
         for (const entrada of lista) {
             const nota = entrada.notaMeta || meta;
@@ -1616,6 +1768,21 @@ window.EstoqueDB = {
             this.registrarMovimentacao(db, movimento);
             movimentos.push(movimento);
             totalValor += entrada.qtd * (Number(preco) || 0);
+
+            /* Camada de custo da entrada por nota: guarda fornecedor,
+               quantidade recebida, preço unitário, NF e descrição original. */
+            if (typeof CustoMedio !== 'undefined') {
+                CustoMedio.registrarCamada(this._garantirCamadas(db), item, {
+                    fornecedorId: fornecedor ? fornecedor.id : '',
+                    fornecedorNome: fornecedor ? fornecedor.nome : String(nota.fornecedor || ''),
+                    quantidade: entrada.qtd,
+                    precoUnitario: preco,
+                    data: String(nota.dataEmissao || '') || agora.toISOString(),
+                    documento: numero || chave || String(nota.arquivo || ''),
+                    descricaoOriginal: entrada.descNota || ''
+                });
+                materiaisComCusto.add(item.id);
+            }
 
             // Reaproveita a conversão nas próximas notas quando a unidade difere.
             if (entrada.fatorInformado != null && entrada.unDocumento &&
@@ -1693,8 +1860,9 @@ window.EstoqueDB = {
                     materialId: item.id,
                     codigo: entrada.codigo || '',
                     descricaoFornecedor: entrada.descNota || item.desc,
-                    unFornecedor: entrada.unDocumento || unEstoque,
-                    preco: Number(entrada.precoDocumento),
+                    unFornecedor: unEstoque,
+                    preco: Number(preco) || 0,
+                    quantidade: Number(entrada.qtd) || 0,
                     data: String(nota.dataEmissao || ''),
                     documentoId: chave || numero || String(nota.arquivo || ''),
                     documentoNumero: numero,
@@ -1720,6 +1888,11 @@ window.EstoqueDB = {
                 notas.push(registroNota);
             }
         }
+
+        /* Custo médio por camadas: recalcula o preço do catálogo somente
+           depois de registrar TODAS as entradas desta nota. O valorUnitario
+           das movimentações já gravadas permanece intacto. */
+        materiaisComCusto.forEach(id => this._recalcularPrecoMaterial(db, id, agora.toISOString()));
 
         if (!Array.isArray(db.importacoesNF)) db.importacoesNF = [];
         const primeiraNota = notas[0] || {};
@@ -1776,11 +1949,18 @@ window.EstoqueDB = {
         if (d.id) {
             const item = db.materiais.find(m => m.id === d.id);
             if (!item) return { ok: false, erro: "Material não encontrado." };
+            /* Com camadas de custo, o preço do catálogo É o custo médio das
+               camadas: ignora um valor digitado à mão para não divergir. */
+            const temCamadas = typeof CustoMedio !== 'undefined' &&
+                (db.camadasCusto || []).some(c => Number(c.materialId) === item.id && Number(c.quantidadeRestante) > 0);
+            const custoDasCamadas = temCamadas
+                ? CustoMedio.calcularCustoMedio(db.camadasCusto || [], item.id, { material: item })
+                : null;
             Object.assign(item, {
                 desc,
                 categoria: d.categoria,
                 un: d.un,
-                precoUnitario,
+                precoUnitario: custoDasCamadas && !custoDasCamadas.referencia ? custoDasCamadas.custo : precoUnitario,
                 qtdMinima,
                 conversoes: this.normalizarConversoes(d.conversoes != null ? d.conversoes : item.conversoes)
             });
@@ -1887,11 +2067,15 @@ window.EstoqueDB = {
         if (Array.isArray(db.codigosFornecedor)) {
             db.codigosFornecedor = db.codigosFornecedor.filter(c => c.materialId !== id);
         }
+        const saldoExcluido = Number(item.qtdEstoque) || 0;
         this.registrarMovimentacao(db, {
-            materialId: item.id, desc: item.desc, tipo: "EXCLUSAO", qtd: item.qtdEstoque,
+            materialId: item.id, desc: item.desc, tipo: "EXCLUSAO", qtd: saldoExcluido,
             saldoAnterior: item.qtdEstoque, saldoNovo: 0,
             valorUnitario: item.precoUnitario, obs: "Material excluído do estoque"
         });
+        if (typeof CustoMedio !== 'undefined') {
+            CustoMedio.fecharCiclo(this._garantirCamadas(db), item, new Date().toISOString());
+        }
         if (!this.salvar(db)) return { ok: false, erro: "Falha ao gravar os dados." };
         return { ok: true };
     },

@@ -31,6 +31,7 @@
     { chave: 'movimentacoes', rotulo: 'Movimentações', tipoChave: 'id', somenteNovos: true },
     { chave: 'fornecedores', rotulo: 'Fornecedores', tipoChave: 'id', permiteDelete: true },
     { chave: 'precosFornecedor', rotulo: 'Preços de fornecedor', tipoChave: 'id' },
+    { chave: 'camadasCusto', rotulo: 'Camadas de custo', tipoChave: 'id' },
     { chave: 'codigosFornecedor', rotulo: 'Códigos de fornecedor', tipoChave: 'id' },
     { chave: 'categorias', rotulo: 'Categorias', tipoChave: 'valor' },
     { chave: 'unidades', rotulo: 'Unidades', tipoChave: 'sigla' },

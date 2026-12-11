@@ -1274,3 +1274,50 @@ tr.cot-selecionada td:first-child { box-shadow: inset 3px 0 0 var(--accent-color
     .cot-painel-footer { padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
     .backup-actions { gap: 8px; }
 }
+
+/* =====================================================================
+ * v7 — Custo médio por camadas (cadastro do item / entrada por NF)
+ * ===================================================================== */
+.custo-camadas {
+  border: 1px solid #e2e8f0; background: #f8fafc; border-radius: 12px; padding: 12px 14px;
+  display: flex; flex-direction: column; gap: 9px;
+}
+.custo-camadas-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.custo-camadas-head > div:first-child { min-width: 220px; flex: 1 1 320px; }
+.custo-camadas-eyebrow { display: block; font-size: 9px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; color: #64748b; }
+.custo-camadas-head strong { display: block; font-size: 14px; color: #0f172a; margin-top: 1px; }
+.custo-camadas-head p { margin: 3px 0 0; font-size: 11px; line-height: 1.5; color: #475569; }
+.custo-camadas-nums { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 6px; flex: 1 1 420px; }
+.custo-camadas-nums > div { background: #fff; border: 1px solid #e2e8f0; border-radius: 9px; padding: 6px 9px; min-width: 0; }
+.custo-camadas-nums span { display: block; font-size: 8.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: #64748b; }
+.custo-camadas-nums strong { display: block; font-family: var(--font-mono, ui-monospace, monospace); font-size: 13px; color: #0f172a; }
+.custo-camadas-nums .custo-num-main { background: #0f172a; border-color: #0f172a; }
+.custo-camadas-nums .custo-num-main span { color: #94a3b8; }
+.custo-camadas-nums .custo-num-main strong { color: #fff; }
+.custo-var-up { color: #b91c1c !important; }
+.custo-var-down { color: #047857 !important; }
+.custo-camadas-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 10px; color: #475569; }
+.custo-camadas-meta b { color: #0f172a; }
+.custo-aviso { color: #b45309; font-weight: 700; }
+.custo-camadas-fornecedores { border-top: 1px solid #e2e8f0; padding-top: 8px; }
+.custo-camadas-fornecedores > summary { cursor: pointer; font-size: 11px; font-weight: 800; color: #334155; }
+.custo-forn { padding: 8px 0; border-bottom: 1px dashed #e2e8f0; }
+.custo-forn:last-child { border-bottom: 0; }
+.custo-forn-name { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.custo-forn-name strong { font-size: 12px; color: #0f172a; }
+.custo-forn-name small { font-size: 9.5px; color: #64748b; }
+.custo-forn-nums { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 3px; font-size: 10px; color: #475569; }
+.custo-forn-nums b { font-family: var(--font-mono, ui-monospace, monospace); color: #0f172a; }
+.custo-forn-desc { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+.custo-forn-desc span { font-size: 9.5px; background: #fff; border: 1px solid #e2e8f0; border-radius: 5px; padding: 1px 5px; color: #475569; }
+.custo-vazio { margin: 6px 0 0; font-size: 10.5px; color: #64748b; font-style: italic; }
+.custo-camadas-regra { margin: 0; font-size: 9.5px; color: #64748b; }
+.custo-camadas-regra i { color: #2563eb; }
+.nf-custo-medio { display: block; margin-top: 3px; font-size: 9.5px; color: #475569; }
+.nf-custo-medio i { color: #2563eb; margin-right: 2px; }
+.nf-custo-medio b { color: #1d4ed8; }
+.nf-custo-pendente { color: #b45309; }
+@media (max-width: 768px) {
+  .custo-camadas-nums { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .custo-camadas { padding: 10px; }
+}

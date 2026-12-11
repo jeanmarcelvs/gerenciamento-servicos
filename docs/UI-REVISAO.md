@@ -387,7 +387,7 @@ Capturas em `files/`: `quadro-mobile.png`, `quadro-desktop.png`, `lista-mobile.p
 | `public/js/visao/telas.js` | sincronização da barra inferior, painel de filtros/contador com estado de sessão, seletor de status mobile, resumo da distribuição |
 | `public/js/visao/gerenciamento.js` | template do detalhe em accordion, título/selo no cabeçalho, estado visual dos botões de status |
 
-**Não alterados:** `src/`, `public/js/modelo/`, `migrations/`, `public/estoque/`, `public/js/visao/gantt.js`, `faturamento.js`, `dialogos.js`, `sincronizacao.js`.
+**Não alterados na v5:** `src/`, `public/js/modelo/`, `migrations/`, `public/estoque/`, `public/js/visao/gantt.js`, `faturamento.js`, `dialogos.js`, `sincronizacao.js`. **A v7 altera esses pontos de propósito — ver a seção “Revisão v7” abaixo.**
 
 ---
 
@@ -398,3 +398,190 @@ Capturas em `files/`: `quadro-mobile.png`, `quadro-desktop.png`, `lista-mobile.p
 - A coluna “Concluídas” continua compacta e expansível, como antes.
 - O Gantt continua rolando horizontalmente por natureza; apenas a moldura/legenda existente foi preservada.
 - Datas de cancelamento não ganharam campo editável porque o fluxo de salvamento original não as lia; o comportamento permanece o mesmo.
+
+---
+
+# Revisão v7 — custo por camadas, reclassificação, modal PDV e relatório unificado
+
+> Esta seção substitui as observações de escopo das versões anteriores. A base v1–v5 foi preservada; a v7 acrescenta as quatro frentes abaixo.
+
+## 1. Custo médio por camadas
+
+**Regra única, implementada em `public/js/modelo/custo-medio.js` e usada pelo módulo de estoque (`public/estoque/js/db.js`), pela visão e pelo controlador.**
+
+1. Cada **ENTRADA por nota fiscal** cria uma **camada** (`estoque_camadas_custo` / `db.camadasCusto`) com:
+   `materialId`, `ciclo`, `fornecedorId`, `fornecedorNome`, `quantidade`, `quantidadeRestante`, `precoUnitario`, `data`, `documento` (NF), `descricaoOriginal` e `criadoEm`.
+2. **Custo médio** = `Σ(preço × quantidadeRestante) / Σ(quantidadeRestante)` apenas das camadas **válidas do ciclo atual**. Camada consumida tem `quantidadeRestante = 0` e peso zero automaticamente — nunca é média simples de todo o histórico.
+3. **Ciclo**: quando o saldo do material chega a zero, todas as camadas do ciclo são zeradas e o ciclo é marcado como fechado (`material.cicloFechadoEm`). A próxima entrada incrementa `material.cicloCusto` e as camadas antigas deixam de pesar.
+4. **Validade**: camada com mais de `Constantes.CUSTO_MEDIO_VALIDADE_DIAS` (padrão **180**) dias tem peso zero, mas continua no histórico. Se todas as camadas do ciclo vencerem, o preço exibido é o da mais recente (referência), sem média.
+5. **Consumo FIFO**: saídas consomem a camada mais antiga primeiro, reduzindo `quantidadeRestante`. `AJUSTE`/`EXCLUSAO` que zeram o saldo fecham o ciclo. `AJUSTE` que aumenta saldo sem nota cria camada **sem fornecedor** ao preço de referência (custo médio atual).
+6. **`precoUnitario` do material = custo médio das camadas.** Após cada entrada/saída o preço é recalculado (`precoAnterior` e `custoMedioEm` guardam a auditoria). **Nenhum `valorUnitario` de movimentação passada é recalculado.**
+7. Bases antigas (sem `camadasCusto`) são reconstruídas **uma vez** a partir das movimentações, sem alterar saldos nem valores históricos.
+8. **Cadastro do item** (aba Material): painel “Custo médio por camadas” com custo médio, último custo, custo de reposição, ciclo atual, quantidade do ciclo, camadas vencidas e lista expansível por fornecedor (último preço, preço médio do fornecedor, comprado, restante, última data/NF e descrições originais).
+9. **Entrada por NF**: cada linha mostra `Custo médio: R$ X → R$ Y` antes de confirmar; a gravação cria a camada por item. O histórico aditivo `precosFornecedor` recebe `quantidade` e passa a usar o preço por unidade de estoque.
+10. **Persistência**: tabela D1 `estoque_camadas_custo` + colunas de ciclo no material; espelho em `localStorage` (`camadasCusto`) para operação offline e sincronização pela coleção `camadasCusto` (`/api/importar`).
+
+### Exemplo verificado (Playwright)
+
+Material de teste com camadas:
+
+| Camada | Fornecedor | Qtd | Restante | Preço | Idade |
+|---|---|---:|---:|---:|---:|
+| A | Alfa | 10 | 10 | 20,00 | 10 d |
+| B | Beta | 10 | 0 | 30,00 | 20 d |
+| C | Alfa | 12 | 12 | 40,00 | 100 d |
+| D | Beta | 5 | 5 | 100,00 | **200 d** |
+
+- Custo médio = `(20×10 + 40×12) / 22 = 30,9091` — a camada de 200 dias tem **peso zero**.
+- Saída de 17 un (FIFO: 5 da camada vencida + 12 da camada C) → resta 10 un a 20,00 → **custo 20,00**.
+- Saída de 5 → saldo zero, **ciclo fechado**.
+- Entrada por NF de 10 un a 60,00 → **ciclo 2**, custo **60,00** e `precoUnitario = 60,00`; camadas antigas não influenciam.
+
+## 2. Reclassificação de contagens (ENTRADA sem vínculo → AJUSTE)
+
+- Colunas de auditoria em `estoque_movimentacoes`: `tipo_original`, `reclassificado_em`, `reclassificado_motivo`. `tipo` é o tipo efetivo.
+- Rotas:
+  - `GET /api/estoque/movimentacoes?reclassificar=contagens` (prévia, somente leitura)
+  - `POST /api/estoque/movimentacoes/:id/reclassificar` `{ "motivo": "..." }`
+  - `POST /api/estoque/movimentacoes/:id/reclassificar/desfazer` `{ "motivo": "..." }`
+  - `PUT`/`DELETE` em movimentação continuam **405** (histórico imutável).
+- A conversão **preserva `qtd`, `saldoAnterior` e `saldoNovo`**. Nunca aplica em silêncio: a UI mostra a lista de candidatas, o motivo e a prévia dos cards; exige confirmação; oferece **Desfazer**.
+- Funciona **offline** no `localStorage` (métodos `contagensReclassificaveis`, `reclassificarContagem`, `desfazerReclassificacao`).
+- **Regra de valor**: a contagem convertida em AJUSTE contribui **R$ 0,00** em Entradas e no valor total movimentado, mas conta em lançamentos, itens e quantidade. Ajustes manuais de referência (0 → N) mantêm o valor histórico para não perder a base de comparação; o card “Ajustes” mostra essa distinção.
+
+### Números verificados (backup 2026-12-08, 94 materiais / 128 movimentos)
+
+| Indicador | Antes (contagens incluídas) | Depois da conversão (22) |
+|---|---:|---:|
+| Entradas | R$ 22.925,36 | **R$ 13.207,20** |
+| Valor total movimentado | R$ 26.280,98 | **R$ 16.562,82** |
+| Lançamentos | 128 | 128 |
+| Itens | 94 | 94 |
+| Quantidade | 5.637 | **5.637 (idêntica)** |
+| Saldos por material | — | **idênticos, um a um** |
+
+Desfazer volta a 22 candidatas e restaura exatamente 13.207,20 / 16.562,82.
+
+## 3. Modal de movimentar estoque (padrão PDV/ERP)
+
+- **Desktop**: uma única linha `material (combobox com busca) | quantidade com steppers | custo unitário (somente leitura) | Adicionar`.
+- **Celular**: a mesma linha empilhada em 3 toques, campos com `inputmode="decimal"` e alvos ≥ 44 px.
+- Adicionar o mesmo material duas vezes **soma na linha existente** (3 + 2 = 5), sem duplicar.
+- Lista de itens com edição inline, remoção em 1 toque e navegação por `Tab` / `Enter` / `↑` / `↓`.
+- Rodapé fixo com subtotal, número de itens e Confirmar; cabeçalho fixo; uma área rolável; sem card dentro de card.
+- Segmented control compacto de Saída/Entrada/Ajuste. Trocar de operação **não perde itens**: avisa e pede confirmação quando a semântica da quantidade muda (AJUSTE = saldo final).
+- Atalhos: `/` busca, `Enter` adiciona, `Ctrl+Enter` confirma, `Esc` fecha com confirmação, `Backspace` com lista vazia fecha.
+- Chips de observação só aparecem ao abrir “Observação”.
+- Todos os ids/handlers usados pelo controlador foram preservados.
+
+## 4. Relatório interno × externo + filtros
+
+- **Quatro níveis de total**, cada um com lançamentos, itens, quantidade e valor:
+  - **TOTAL UNIFICADO**
+  - **SERVIÇOS INTERNOS** (`origem.registroTipo === 'interno'`)
+  - **OBRAS / SERVIÇOS EXTERNOS** (`origem.registroTipo === 'obra'`)
+  - **SEM VÍNCULO / AVULSO** (compras por nota, sem obra/atividade)
+- KPIs de Entradas, Saídas, Ajustes e valor em estoque.
+- **Filtros combináveis** com contador de ativos e “Limpar”: período (de/até + 7/30/90 dias + mês atual), tipo, destino, cliente/instalação, atividade, fornecedor, material, categoria e busca livre.
+- **Agrupamento alternável** por cliente, atividade, fornecedor, material e categoria, com subtotal e % do total.
+- Tabela detalhada com origem/destino legíveis (cliente + atividade + tipo de registro) e auditoria da reclassificação.
+- CSV e impressão refletem filtros, totais de quatro níveis e a distinção de AJUSTE.
+- **Mobile**: filtros dentro do botão “Filtros” com contador; totais em 2 colunas; tabela vira lista de cartões, sem rolagem horizontal.
+
+## 5. Migration pendente (D1) e aprovação
+
+A migration **não foi aplicada no D1 remoto** (sem credencial nesta execução). Ela é aditiva e não altera quantidades, saldos ou valores:
+
+```bash
+# 1) Revisar o SQL
+cat migrations/0003_camadas_custo_reclassificacao.sql
+
+# 2) Conferir o ambiente e o banco vinculado
+npx wrangler d1 list
+npx wrangler d1 info gerenciamento-servicos
+
+# 3) Dry-run / plano (sem escrever): listar as migrations e o que será aplicado
+npx wrangler d1 migrations list gerenciamento-servicos --remote
+
+# 4) Aplicar (idempotente pelo ledger do Wrangler; os ALTER TABLE rodam uma vez)
+npx wrangler d1 migrations apply gerenciamento-servicos --remote
+```
+
+- O `wrangler.jsonc` deve manter o binding `DB` (ou `gerenciamento_servicos`) e o `database_name` usados hoje.
+- Para reaplicar manualmente em um banco que já tem parte das colunas, use `scripts/migrar-v7.mjs` (verifica `PRAGMA table_info` antes de cada `ALTER`).
+- **Aprovação necessária**: aplicar a migration em produção e então ligar o espelho D1 da reclassificação (`window.V7_APLICAR_D1 = true`) se quiser que a conversão também seja gravada no servidor. Sem isso, a conversão é local e reversível.
+
+## 6. Validação executada
+
+- Playwright (Chromium headless) em **1440×900** e **390×844**, `/api/bootstrap` interceptado com o backup real.
+- **46 verificações**, 0 falhas: custo médio (2 fornecedores, FIFO, validade 180 d, reset), conversão dry-run + aplicação + desfazer, saldos/quantidades idênticos, modal nas duas larguras, alvos ≥ 44 px, relatório interno/externo, filtros combinados, agrupamento com % e ausência de overflow.
+- **0 erros de console** em todas as execuções.
+- Capturas: `files/v7-modal-desktop.png`, `v7-modal-mobile.png`, `v7-relatorio-interno-externo.png`, `v7-custo-medio-item.png`, `v7-reclassificar.png`.
+
+---
+
+# Revisão v7.1 — níveis separados, painel recolhido e guia de aplicação
+
+## 1. "Sem destino" separado por natureza
+
+O relatório passou a tratar o antigo “Sem vínculo/avulso” como um nível **Sem destino**, aberto em sub-blocos independentes:
+
+| Bloco | O que é | Backup 2026-12-08 |
+|---|---|---:|
+| **Entradas por nota (compras)** | Compra com nota/fornecedor, ainda sem obra/atividade | 56 lanç. · R$ 13.207,20 |
+| **Ajustes** | Correções de saldo; contagens convertidas entram aqui valendo R$ 0,00 | 13 lanç. · R$ 990,06 |
+| **Exclusões** | Material excluído do cadastro; ciclo de custo fechado | 10 lanç. · R$ 0,00 |
+| **Entradas sem vínculo / contagens** | ENTRADA antiga ainda **não convertida** | 22 lanç. · R$ 9.718,16 |
+| **Saídas avulsas** | Consumo sem cliente/atividade (só aparece se existir) | 0 lanç. · R$ 0,00 |
+
+### Prova de soma (tolerância R$ 0,01)
+
+```
+Total unificado  R$ 26.280,98
+  = Internos          R$      0,00
+  + Externos          R$  2.365,56
+  + Sem destino       R$ 23.915,42
+                      --------------
+                      R$ 26.280,98  ✓
+
+Sem destino      R$ 23.915,42
+  = Compras          R$ 13.207,20
+  + Ajustes          R$    990,06
+  + Exclusões        R$      0,00
+  + Contagens        R$  9.718,16
+  + Saídas avulsas   R$      0,00
+                      --------------
+                      R$ 23.915,42  ✓
+```
+
+Depois de converter as 22: contagens = R$ 0,00, ajustes = R$ 990,06 (35 lançamentos), sem destino = R$ 14.197,26, total = **R$ 16.562,82** e entradas = **R$ 13.207,20**.
+
+### Agrupamentos
+
+Por **cliente** e por **atividade**, os lançamentos sem vínculo deixaram de cair em um único “Sem cliente / avulso” e passaram a ter rótulos próprios: `Compras por nota`, `Ajustes de saldo`, `Exclusões`, `Contagens sem vínculo`, `Saídas avulsas`. Por **fornecedor**, ajustes/exclusões/contagens também não se misturam com o consumo. Material e categoria continuam agrupando pelo item, como antes.
+
+### Rótulos hoje × após conversão
+
+Enquanto houver candidatas, os cards mostram:
+
+- Total Unificado: **R$ 26.280,98 HOJE** → **R$ 16.562,82 após converter 22**
+- Entradas: **R$ 22.925,36 HOJE** → **R$ 13.207,20 após converter 22**
+
+Com filtros ativos, os rótulos comparativos são omitidos para não comparar universos diferentes. Depois da conversão, o “HOJE” desaparece e o card mostra apenas o valor efetivo.
+
+## 2. Painel de reclassificação recolhido
+
+- Fica no **topo da aba Movimentos**, recolhido por padrão, com o selo **“22 candidatas · R$ 9.718,16”** e seta.
+- O estado (aberto/recolhido) é preservado **na sessão** (`sessionStorage`), inclusive após filtros/re-render.
+- Expandido no desktop: lista com **altura máxima de 210 px e scroll interno**; o botão “Converter 22 em AJUSTE” fica no rodapé do painel.
+- Depois de converter: o bloco encolhe para **“Nenhuma pendente”** com botão **Desfazer**, sem quebrar o layout.
+- No celular, a expansão abre como **bottom sheet** fixo (84 dvh), com fundo escurecido, botão X e sem empurrar o relatório.
+- A conversão continua local por padrão. Para espelhar no D1 depois da migration, use `window.V7_APLICAR_D1 = true`; falhas no servidor são avisadas e não desfazem a conversão local.
+
+## 3. Guia de aplicação
+
+O passo a passo completo, em linguagem de usuário, está em **`docs/APLICAR-V7.md`**: backup, migrations, dry-run, deploy, conversão pela tela, validação e rollback, com tabela de erros prováveis e o que é seguro repetir.
+
+## 4. Validação v7.1
+
+Playwright em 1440×900 e 390×844 com o backup real: **33 verificações, 0 falhas, 0 erros de console**. Inclui soma dos níveis, soma dos sub-blocos, selo exato, expandir/recolher preservando estado, conversão atualizando rótulos/blocos, saldos e quantidade idênticos, desfazer e bottom sheet no celular. Capturas: `v71-relatorio-niveis.png`, `v71-reclassificar-recolhido.png`, `v71-reclassificar-aberto.png`.

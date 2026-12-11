@@ -112,6 +112,16 @@ function preencherFormularioEdicao(item) {
     document.getElementById('categoria').value = item.categoria;
     selecionarUnidadeNoFormulario(item.un);
     document.getElementById('precoUnitario').value = item.precoUnitario;
+    renderizarCustoMedioMaterial(item);
+    const resumoCusto = typeof EstoqueDB.obterResumoCustoMaterial === 'function' ? EstoqueDB.obterResumoCustoMaterial(item.id) : null;
+    const campoPreco = document.getElementById('precoUnitario');
+    if (campoPreco) {
+        const somenteLeitura = !!(resumoCusto && !resumoCusto.semCamadas && resumoCusto.fornecedores.length);
+        campoPreco.readOnly = somenteLeitura;
+        campoPreco.style.background = somenteLeitura ? '#f1f5f9' : '';
+        campoPreco.title = somenteLeitura ? 'Preço definido pelo custo médio das camadas de compra.' : '';
+        if (somenteLeitura && resumoCusto) campoPreco.value = resumoCusto.custoMedio;
+    }
     document.getElementById('qtdEstoque').value = item.qtdEstoque;
     document.getElementById('qtdMinima').value = item.qtdMinima;
 
@@ -192,10 +202,72 @@ function limparFormularioCadastro() {
     document.getElementById('lblQtdEstoque').innerText = "Saldo Atual (somente leitura)";
     const qtd = document.getElementById('qtdEstoque');
     if (qtd) qtd.value = 0;
+    const campoPreco = document.getElementById('precoUnitario');
+    if (campoPreco) { campoPreco.readOnly = false; campoPreco.style.background = ''; campoPreco.title = ''; }
+    const caixaCusto = document.getElementById('custoMedioMaterialBox');
+    if (caixaCusto) { caixaCusto.style.display = 'none'; caixaCusto.innerHTML = ''; }
     const btnMov = document.getElementById('btnMovimentarCadastro');
     if (btnMov) { btnMov.style.display = 'none'; btnMov.removeAttribute('data-material-id'); }
     document.getElementById('btnSalvar').innerText = "Salvar no Estoque";
     document.getElementById('btnCancelar').style.display = "none";
+}
+
+/* =====================================================================
+ * Custo médio por camadas (v7)
+ * ---------------------------------------------------------------------
+ * Mostra custo médio das camadas válidas, último custo, custo de reposição,
+ * ciclo atual e o histórico expansível por fornecedor. Deixa explícito que
+ * o preço do catálogo É o custo médio calculado.
+ * ===================================================================== */
+function renderizarCustoMedioMaterial(item) {
+    const caixa = document.getElementById('custoMedioMaterialBox');
+    if (!caixa) return;
+    if (!item || !item.id) { caixa.style.display = 'none'; caixa.innerHTML = ''; return; }
+    const resumo = typeof EstoqueDB.obterResumoCustoMaterial === 'function'
+        ? EstoqueDB.obterResumoCustoMaterial(item.id)
+        : null;
+    if (!resumo) { caixa.style.display = 'none'; caixa.innerHTML = ''; return; }
+    const fornecedores = resumo.fornecedores || [];
+    const variacao = resumo.ultimoCusto > 0 && resumo.custoMedio > 0
+        ? ((resumo.custoMedio - resumo.ultimoCusto) / resumo.ultimoCusto) * 100
+        : null;
+    caixa.style.display = 'block';
+    caixa.innerHTML = `
+        <div class="custo-camadas">
+            <div class="custo-camadas-head">
+                <div>
+                    <span class="custo-camadas-eyebrow">Formação de preço · camadas</span>
+                    <strong>Custo médio por camadas</strong>
+                    <p>O preço do catálogo é a média ponderada pela <b>quantidade restante</b> de cada entrada. Camada consumida tem peso zero; acima de ${resumo.validadeDias} dias também. O ciclo ${resumo.ciclo} ${resumo.cicloFechadoEm ? 'está fechado (saldo zerado)' : 'está aberto'}.</p>
+                </div>
+                <div class="custo-camadas-nums">
+                    <div class="custo-num-main"><span>Custo médio (camadas)</span><strong>${Util.moeda(resumo.custoMedio)}</strong></div>
+                    <div><span>Último custo</span><strong>${Util.moeda(resumo.ultimoCusto)}</strong></div>
+                    <div><span>Custo de reposição</span><strong>${Util.moeda(resumo.custoReposicao)}</strong></div>
+                    <div><span>Variação</span><strong class="${variacao == null ? '' : variacao > 0 ? 'custo-var-up' : 'custo-var-down'}">${variacao == null ? '—' : (variacao > 0 ? '+' : '') + variacao.toFixed(1).replace('.', ',') + '%'}</strong></div>
+                </div>
+            </div>
+            <div class="custo-camadas-meta">
+                <span><b>Ciclo atual:</b> ${resumo.ciclo} · ${resumo.camadasAtivas} camada(s) com saldo</span>
+                ${resumo.camadasVencidas ? `<span class="custo-aviso"><i class="fa-solid fa-clock"></i> ${resumo.camadasVencidas} camada(s) acima de ${resumo.validadeDias} dias (peso zero, mantidas no histórico)</span>` : ''}
+                ${resumo.ultimaData ? `<span>Última compra: ${Util.esc(String(resumo.ultimaData).slice(0,10))}${resumo.ultimaNF ? ' · NF/documento ' + Util.esc(resumo.ultimaNF) : ''}</span>` : '<span>Sem compra por nota registrada.</span>'}
+            </div>
+            <details class="custo-camadas-fornecedores" ${fornecedores.length ? '' : 'open'}>
+                <summary>Por fornecedor (${fornecedores.length})</summary>
+                ${fornecedores.length ? fornecedores.map(f => `
+                    <div class="custo-forn">
+                        <div class="custo-forn-name"><strong>${Util.esc(f.fornecedorNome)}</strong><small>${f.ultimaNF ? 'Última NF ' + Util.esc(f.ultimaNF) : 'Sem NF'}${f.ultimaData ? ' · ' + Util.esc(String(f.ultimaData).slice(0,10)) : ''}</small></div>
+                        <div class="custo-forn-nums">
+                            <span>Último <b>${Util.moeda(f.ultimoPreco)}</b></span>
+                            <span>Médio <b>${Util.moeda(f.precoMedio)}</b></span>
+                            <span>Comprado <b>${Util.num(f.quantidade)}</b></span>
+                            <span>Restante <b>${Util.num(f.quantidadeRestante)}</b></span>
+                        </div>
+                        ${f.descricoes && f.descricoes.length ? `<div class="custo-forn-desc">${f.descricoes.map(d => `<span>${Util.esc(d)}</span>`).join('')}</div>` : ''}
+                    </div>`).join('') : '<p class="custo-vazio">Sem compras com fornecedor. Ajustes de saldo não criam fornecedor e não distorcem a média.</p>'}
+            </details>
+            <p class="custo-camadas-regra"><i class="fa-solid fa-circle-info"></i> Saídas consomem FIFO (mais antiga primeiro). Ao zerar o saldo o ciclo fecha; a próxima entrada começa um novo ciclo e as camadas antigas deixam de pesar.</p>
+        </div>`;
 }
 
 /* Histórico de descrições de nota de entrada exibido na edição do material.
