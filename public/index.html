@@ -34,6 +34,8 @@
   <!-- Camada visual 2026: simplificação progressiva (mobile-first). Carregada
        por último para sobrepor apenas apresentação; nenhuma regra de dados. -->
   <link rel="stylesheet" href="css/ui-limpa.css">
+  <!-- Camada de orientação e clareza (UX 2026): guia, versão e menu do cartão. -->
+  <link rel="stylesheet" href="css/ux-guia.css">
 </head>
 
 <body class="min-h-screen flex flex-col selection:bg-zinc-300/60 selection:text-zinc-900">
@@ -60,6 +62,7 @@
           </h1>
           <p class="text-xs text-zinc-500">Jean Marcel — Engenheiro Eletricista</p>
         </div>
+        <span id="app-versao-badge" class="app-version-badge" title="Versão instalada do sistema"><i class="fa-solid fa-circle-check"></i> v3.15.0</span>
       </div>
 
       <div id="header-actions" class="header-actions flex items-center flex-wrap gap-2">
@@ -73,6 +76,11 @@
         <button id="sync-badge" type="button" class="btn btn-tonal sync-badge" title="Sincronização D1">
           <span class="sync-dot"></span>
           <span class="sync-badge-label">D1</span>
+        </button>
+
+        <button type="button" class="btn btn-tonal" onclick="abrirGuiaUso()" title="Como usar o sistema" aria-label="Abrir guia de uso">
+          <i class="fa-solid fa-circle-question text-zinc-400"></i>
+          <span>Ajuda</span>
         </button>
 
         <!-- Campo Reservado/Privado de Faturamento (Restrito) -->
@@ -146,8 +154,8 @@
   <!-- Navegação por Abas Principais — rótulos curtos e ícones compactos -->
   <nav id="main-navbar" class="app-nav">
     <div class="app-nav-inner">
-      <button onclick="alternarAba('overview')" id="nav-tab-overview" class="nav-tab nav-tab-ativo" title="Quadro de Monitoramento" aria-label="Quadro de Monitoramento">
-        <i class="fa-solid fa-grip"></i><span class="nav-tab-label">Quadro</span>
+      <button onclick="alternarAba('overview')" id="nav-tab-overview" class="nav-tab nav-tab-ativo" title="Kanban de obras e atividades" aria-label="Kanban de obras e atividades">
+        <i class="fa-solid fa-grip"></i><span class="nav-tab-label">Kanban</span>
       </button>
       <button onclick="alternarAba('table')" id="nav-tab-table" class="nav-tab" title="Lista Geral de Obras e Serviços" aria-label="Lista Geral de Obras e Serviços">
         <i class="fa-solid fa-list-check"></i><span class="nav-tab-label">Lista</span>
@@ -155,14 +163,14 @@
       <button onclick="alternarAba('gantt')" id="nav-tab-gantt" class="nav-tab" title="Gantt de Planejamento" aria-label="Gantt de Planejamento">
         <i class="fa-solid fa-chart-gantt"></i><span class="nav-tab-label">Gantt</span>
       </button>
-      <button onclick="alternarAba('schedule')" id="nav-tab-schedule" class="nav-tab" title="Cronograma de Agendamentos" aria-label="Cronograma de Agendamentos">
-        <i class="fa-solid fa-calendar-days"></i><span class="nav-tab-label">Agenda</span>
+      <button onclick="alternarAba('schedule')" id="nav-tab-schedule" class="nav-tab" title="Cronograma de agendamentos" aria-label="Cronograma de agendamentos">
+        <i class="fa-solid fa-calendar-days"></i><span class="nav-tab-label">Cronograma</span>
       </button>
       <button onclick="alternarAba('stock')" id="nav-tab-stock" class="nav-tab" title="Estoque e Materiais" aria-label="Estoque e Materiais">
         <i class="fa-solid fa-boxes-stacked"></i><span class="nav-tab-label">Estoque</span>
       </button>
-      <button onclick="alternarAba('stockmov')" id="nav-tab-stockmov" class="nav-tab" title="Movimentações de Estoque" aria-label="Movimentações de Estoque">
-        <i class="fa-solid fa-arrow-right-arrow-left"></i><span class="nav-tab-label">Movimentos</span>
+      <button onclick="alternarAba('stockmov')" id="nav-tab-stockmov" class="nav-tab" title="Relatório de movimentações de estoque" aria-label="Relatório de movimentações de estoque">
+        <i class="fa-solid fa-arrow-right-arrow-left"></i><span class="nav-tab-label">Mov. estoque</span>
       </button>
     </div>
   </nav>
@@ -393,7 +401,10 @@
           <i class="fa-solid fa-cubes text-zinc-400"></i>
           <span><strong>Módulo de Estoque</strong> — entrada por nota fiscal, cadastro, reposição, cotação, histórico e backups. As movimentações feitas no Kanban e nas notas aparecem no histórico com a origem.</span>
         </div>
-        <button type="button" onclick="alternarAba('stockmov')" class="chip-status"><i class="fa-solid fa-chart-column mr-1"></i> Ver relatório de movimentações</button>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" class="guia-ajuda-inline" onclick="abrirGuiaUso()"><i class="fa-solid fa-circle-question"></i> Como usar</button>
+          <button type="button" onclick="alternarAba('stockmov')" class="chip-status"><i class="fa-solid fa-chart-column mr-1"></i> Ver relatório de movimentações</button>
+        </div>
       </div>
       <iframe id="stock-frame" data-src="estoque/index.html?embed=1" title="Módulo de Estoque e Materiais"
               class="w-full rounded-xl border border-zinc-200 bg-white shadow-2xs"
@@ -416,8 +427,8 @@
   <!-- Navegação inferior (somente celular): Quadro, Lista, Gantt, Agenda, Estoque.
        "Movimentos" permanece dentro da aba Estoque no mobile. -->
   <nav id="mobile-bottom-nav" class="mobile-bottom-nav no-print" aria-label="Navegação principal">
-    <button type="button" data-aba="overview" class="mbn-item mbn-ativo" onclick="alternarAba('overview')" aria-label="Quadro">
-      <i class="fa-solid fa-grip"></i><span>Quadro</span>
+    <button type="button" data-aba="overview" class="mbn-item mbn-ativo" onclick="alternarAba('overview')" aria-label="Kanban">
+      <i class="fa-solid fa-grip"></i><span>Kanban</span>
     </button>
     <button type="button" data-aba="table" class="mbn-item" onclick="alternarAba('table')" aria-label="Lista">
       <i class="fa-solid fa-list-check"></i><span>Lista</span>
@@ -425,7 +436,7 @@
     <button type="button" data-aba="gantt" class="mbn-item" onclick="alternarAba('gantt')" aria-label="Gantt">
       <i class="fa-solid fa-chart-gantt"></i><span>Gantt</span>
     </button>
-    <button type="button" data-aba="schedule" class="mbn-item" onclick="alternarAba('schedule')" aria-label="Agenda">
+    <button type="button" data-aba="schedule" class="mbn-item" onclick="alternarAba('schedule')" aria-label="Cronograma">
       <i class="fa-solid fa-calendar-days"></i><span>Agenda</span>
     </button>
     <button type="button" data-aba="stock" class="mbn-item" onclick="alternarAba('stock')" aria-label="Estoque">
@@ -498,6 +509,7 @@
   <script src="js/controlador/conferencia-estoque.js"></script>
   <script src="js/controlador/reclassificacao-estoque.js"></script>
   <script src="js/controlador/reset-estoque.js"></script>
+  <script src="js/controlador/guia-ux.js"></script>
   <script src="js/controlador/aplicacao.js"></script>
 </body>
 </html>

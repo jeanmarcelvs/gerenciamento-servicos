@@ -173,59 +173,80 @@ function abrirMenuCartao(evento, tipo, clienteId, tarefaId) {
   try { totalEstoque = EstoqueIntegracao.contarMovimentosDoContexto(clienteId, tipo === 'tarefa' ? tarefaId : ''); } catch (_) { totalEstoque = 0; }
 
   const acoes = [];
-  const acao = (icone, rotulo, chamada, extra) =>
+  let totalItensMenu = 0;
+  const secao = (titulo) => {
+    acoes.push(`<div class="kb-menu-secao" role="presentation">${titulo}</div>`);
+  };
+  const acao = (icone, rotulo, chamada, extra, descricao, badge) => {
+    totalItensMenu += 1;
+    const badgeHtml = badge === undefined || badge === null
+      ? ''
+      : `<span class="kb-menu-item-badge ${Number(badge) === 0 ? 'kb-badge-zero' : ''}">${escaparAtributo(String(badge))}</span>`;
     acoes.push(`<button type="button" role="menuitem" class="kb-menu-item ${extra || ''}" onclick="${chamada}">
-      <i class="fa-solid ${icone}"></i><span>${rotulo}</span></button>`);
+      <i class="fa-solid ${icone}"></i>
+      <span class="kb-menu-item-txt"><span>${rotulo}</span>${descricao ? `<small>${descricao}</small>` : ''}</span>
+      ${badgeHtml}</button>`);
+  };
 
+  /* --- Acesso rápido --- */
   if (tipo === 'tarefa') {
-    acao('fa-pen-to-square', 'Abrir detalhe', `fecharMenuCartao();abrirTelaGerenciamento('${clienteId}','${tarefaId}')`);
+    acao('fa-pen-to-square', 'Abrir detalhe da atividade', `fecharMenuCartao();abrirTelaGerenciamento('${clienteId}','${tarefaId}')`, 'kb-menu-item-primary', 'Ver e editar tudo desta atividade');
   } else {
-    acao('fa-pen-to-square', 'Abrir / editar registro', `fecharMenuCartao();abrirTelaGerenciamento('${clienteId}')`);
+    acao('fa-pen-to-square', 'Abrir detalhe do registro', `fecharMenuCartao();abrirTelaGerenciamento('${clienteId}')`, 'kb-menu-item-primary', 'Ver e editar tudo deste registro');
   }
-  acao('fa-note-sticky', totalNotas ? `Observações da etapa (${totalNotas})` : 'Observação da etapa',
-    `fecharMenuCartao();abrirModalNotasFase('${clienteId}','${tarefaId || ''}')`);
-  acao('fa-calendar-days', 'Alterar datas', `fecharMenuCartao();abrirModalEditarDatas('${clienteId}','${tarefaId || ''}')`);
-  acao('fa-boxes-stacked', totalEstoque ? `Movimentar estoque (${totalEstoque})` : 'Movimentar estoque',
-    `fecharMenuCartao();abrirModalMovimentacaoEstoque('${clienteId}','${tarefaId || ''}')`);
 
+  /* --- Estoque --- */
+  secao('Estoque');
+  const rotuloEstoque = tipo === 'tarefa' ? 'Estoque desta atividade' : 'Estoque desta instalação';
+  acao('fa-boxes-stacked', rotuloEstoque,
+    `fecharMenuCartao();abrirModalMovimentacaoEstoque('${clienteId}','${tarefaId || ''}')`,
+    '', totalEstoque ? `${totalEstoque} lançamento(s) registrado(s)` : 'Sem lançamentos — saldo zerado',
+    totalEstoque);
+
+  /* --- Registro --- */
+  secao('Registro');
+  acao('fa-note-sticky', 'Observações da etapa',
+    `fecharMenuCartao();abrirModalNotasFase('${clienteId}','${tarefaId || ''}')`,
+    '', totalNotas ? `${totalNotas} observação(ões) nesta etapa` : 'Nenhuma observação nesta etapa',
+    totalNotas);
+  acao('fa-calendar-days', 'Alterar datas', `fecharMenuCartao();abrirModalEditarDatas('${clienteId}','${tarefaId || ''}')`, '', 'Agendamento, prazo e conclusão');
+  if (tipo === 'tarefa') {
+    const statusInstalacao = cliente.installationStatus || 'ociosa';
+    if (tarefa.kanbanStatus === 'concluida' && statusInstalacao !== 'concluida' && statusInstalacao !== 'cancelada') {
+      acao('fa-house-circle-check', 'Concluir instalação', `fecharMenuCartao();moverClienteParaStatus('${clienteId}','concluida')`, 'kb-menu-item-alert', 'Encerrar também a obra/serviço');
+    }
+  } else if (cliente.installationStatus === 'concluida') {
+    acao('fa-rotate-left', 'Reabrir instalação', `fecharMenuCartao();moverClienteParaStatus('${clienteId}','andamento')`, '', 'Voltar para Em andamento');
+  }
+
+  /* --- Etapas e atividades --- */
+  secao('Etapas e atividades');
+  acao('fa-arrow-right-arrow-left', 'Mover etapa', `fecharMenuCartao();abrirModalMoverMobile('${tipo}','${clienteId}','${tarefaId || ''}')`, '', 'Escolher qualquer coluna do Kanban');
+  if (proxima) {
+    const chamada = tipo === 'tarefa'
+      ? `fecharMenuCartao();avancarStatusTarefa('${clienteId}','${tarefaId}')`
+      : `fecharMenuCartao();avancarStatusCliente('${clienteId}')`;
+    acao('fa-arrow-right', `Avançar para ${escaparAtributo(rotuloProxima)}`, chamada, 'kb-menu-item-primary', 'Próxima etapa do fluxo');
+  }
   if (cliente.installationStatus !== 'cancelada') {
     const statusNovaTarefa = ['ociosa', 'agendada', 'andamento'].includes(cliente.installationStatus)
       ? cliente.installationStatus
       : 'ociosa';
     acao('fa-plus', 'Nova tarefa neste cadastro',
-      `fecharMenuCartao();abrirModalTarefaRapida('${tipoRegistro}','${clienteId}','${statusNovaTarefa}')`);
+      `fecharMenuCartao();abrirModalTarefaRapida('${tipoRegistro}','${clienteId}','${statusNovaTarefa}')`,
+      '', 'Adicionar uma atividade a este registro');
   }
 
-  acao('fa-arrow-right-arrow-left', 'Mover etapa',
-    `fecharMenuCartao();abrirModalMoverMobile('${tipo}','${clienteId}','${tarefaId || ''}')`);
-
-  if (proxima) {
-    const chamada = tipo === 'tarefa'
-      ? `fecharMenuCartao();avancarStatusTarefa('${clienteId}','${tarefaId}')`
-      : `fecharMenuCartao();avancarStatusCliente('${clienteId}')`;
-    acao('fa-arrow-right', `Avançar para ${escaparAtributo(rotuloProxima)}`, chamada, 'kb-menu-item-primary');
-  }
-
-  if (tipo === 'tarefa') {
-    const statusInstalacao = cliente.installationStatus || 'ociosa';
-    if (tarefa.kanbanStatus === 'concluida' && statusInstalacao !== 'concluida' && statusInstalacao !== 'cancelada') {
-      acao('fa-house-circle-check', 'Concluir instalação',
-        `fecharMenuCartao();moverClienteParaStatus('${clienteId}','concluida')`, 'kb-menu-item-alert');
-    }
-  } else if (cliente.installationStatus === 'concluida') {
-    acao('fa-rotate-left', 'Reabrir instalação', `fecharMenuCartao();moverClienteParaStatus('${clienteId}','andamento')`);
-  }
-
+  /* --- Organização --- */
   if (tipo === 'tarefa' && (tarefa.isUrgent || cliente.isUrgent)) {
-    acao('fa-chevron-up', 'Subir prioridade',
-      `fecharMenuCartao();moverPrioridade('tarefa','${clienteId}','${tarefaId}',-1)`);
-    acao('fa-chevron-down', 'Descer prioridade',
-      `fecharMenuCartao();moverPrioridade('tarefa','${clienteId}','${tarefaId}',1)`);
+    secao('Organização');
+    acao('fa-chevron-up', 'Subir prioridade', `fecharMenuCartao();moverPrioridade('tarefa','${clienteId}','${tarefaId}',-1)`, '', 'Destacar antes na coluna');
+    acao('fa-chevron-down', 'Descer prioridade', `fecharMenuCartao();moverPrioridade('tarefa','${clienteId}','${tarefaId}',1)`, '', 'Deixar depois na coluna');
   }
 
-  menu.innerHTML = `<div class="kb-menu-title">${escaparAtributo(cliente.code || '')} · ${escaparAtributo(
-    cliente.name || ''
-  )}${tipo === 'tarefa' && tarefa.text ? ' — ' + escaparAtributo(tarefa.text) : ''}</div>${acoes.join('')}`;
+  const tituloMenu = `${escaparAtributo(cliente.code || '')} · ${escaparAtributo(cliente.name || '')}${tipo === 'tarefa' && tarefa.text ? ' — ' + escaparAtributo(tarefa.text) : ''}`;
+  const subtituloMenu = tipo === 'tarefa' ? 'Atividade' : 'Registro';
+  menu.innerHTML = `<div class="kb-menu-title"><strong>${subtituloMenu}</strong><br>${tituloMenu}</div>${acoes.join('')}`;
 
   menu.classList.add('aberto');
   menu.setAttribute('aria-hidden', 'false');
@@ -235,7 +256,7 @@ function abrirMenuCartao(evento, tipo, clienteId, tarefaId) {
   if (gatilho && gatilho.getBoundingClientRect) {
     const rect = gatilho.getBoundingClientRect();
     const largura = 250;
-    const altura = Math.min(340, 52 + acoes.length * 46);
+    const altura = Math.min(520, 64 + totalItensMenu * 54 + 40);
     const esquerda = Math.max(8, Math.min(rect.right - largura, window.innerWidth - largura - 8));
     const topo = rect.bottom + 6 + altura > window.innerHeight ? Math.max(8, rect.top - altura - 6) : rect.bottom + 6;
     menu.style.left = esquerda + 'px';
