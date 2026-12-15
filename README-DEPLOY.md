@@ -630,6 +630,34 @@ Dashboard, Histórico, Reposição, Fornecedores, Cadastro e Cotação.
 
 ---
 
+## 14-A. Fotos de serviços (Cloudflare R2 + D1)
+
+As fotos de serviços ficam no bucket R2 `gerenciamento-servicos-fotos` (binding
+`FOTOS`) e os metadados na tabela `fotos` (`migrations/0005_fotos.sql`).
+Passo a passo completo, franquia gratuita e comandos: [`INSTRUCOES-FOTOS.md`](INSTRUCOES-FOTOS.md).
+
+Resumo dos comandos (o bucket precisa existir antes do deploy):
+
+```bash
+npm install
+npx wrangler login
+npx wrangler r2 bucket create gerenciamento-servicos-fotos
+npx wrangler d1 migrations apply gerenciamento-servicos --remote
+npx wrangler deploy
+```
+
+Testes locais: `npx wrangler d1 migrations apply gerenciamento-servicos --local`
+e `npm run dev`. Scripts prontos: `npm run fotos:bucket`, `npm run fotos:migrate:remote`
+e `npm run fotos:migrate:local`.
+
+> O R2 exige meio de pagamento cadastrado na conta Cloudflare (sem cobrança dentro
+da franquia gratuita: 10 GB, 1M escritas e 10M leituras/mês, egress grátis).
+
+Rotas: `POST /api/fotos`, `GET /api/fotos?clienteId=&tarefaId=`,
+`GET /api/fotos/:id/arquivo` e `DELETE /api/fotos/:id`.
+
+---
+
 ## 15. Problemas comuns
 
 | Sintoma | Causa provável | Solução |

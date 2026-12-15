@@ -18,7 +18,10 @@
     "db:seed:local": "wrangler d1 execute gerenciamento-servicos --local --file=./migrations/0002_seed_estoque.sql",
     "db:seed:remote": "wrangler d1 execute gerenciamento-servicos --remote --file=./migrations/0002_seed_estoque.sql",
     "db:console": "wrangler d1 execute gerenciamento-servicos --local --command \"SELECT name FROM sqlite_master WHERE type='table' ORDER BY name;\"",
-    "db:console:remote": "wrangler d1 execute gerenciamento-servicos --remote --command \"SELECT name FROM sqlite_master WHERE type='table' ORDER BY name;\""
+    "db:console:remote": "wrangler d1 execute gerenciamento-servicos --remote --command \"SELECT name FROM sqlite_master WHERE type='table' ORDER BY name;\"",
+    "fotos:bucket": "wrangler r2 bucket create gerenciamento-servicos-fotos",
+    "fotos:migrate:remote": "wrangler d1 migrations apply gerenciamento-servicos --remote",
+    "fotos:migrate:local": "wrangler d1 migrations apply gerenciamento-servicos --local"
   },
   "devDependencies": {
     "wrangler": "^4"

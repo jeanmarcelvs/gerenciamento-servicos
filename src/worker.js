@@ -27,6 +27,7 @@ import {
   carregarEstoque
 } from './api/estoque.js';
 import { importar } from './api/importar.js';
+import { criarFoto, listarFotos, servirArquivoFoto, removerFoto } from './api/fotos.js';
 import { previaResetMovimentacoes, resetarMovimentacoes } from './api/reset-estoque.js';
 
 const APP_NOME = 'gerenciamento-servicos';
@@ -147,6 +148,27 @@ async function rotearApi(request, env, url) {
     if (req.method === 'DELETE') return removerTarefa(req, env, id);
     if (req.method === 'OPTIONS') return obterTarefa(req, env, id);
     return respostaErro(405, 'Métodos aceitos: GET, PUT, DELETE.');
+  }
+
+  /* ---- /api/fotos ---- */
+  if (recurso === 'fotos') {
+    if (!id) {
+      if (req.method === 'GET') return listarFotos(req, env);
+      if (req.method === 'POST') return criarFoto(req, env);
+      if (req.method === 'OPTIONS') return listarFotos(req, env);
+      return respostaErro(405, 'Métodos aceitos: GET, POST.');
+    }
+    if (id && !sub) {
+      if (req.method === 'DELETE') return removerFoto(req, env, id);
+      if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { Allow: 'DELETE' } });
+      return respostaErro(405, 'Métodos aceitos: DELETE.');
+    }
+    if (id && sub === 'arquivo') {
+      if (req.method === 'GET' || req.method === 'HEAD') return servirArquivoFoto(req, env, id);
+      if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { Allow: 'GET' } });
+      return respostaErro(405, 'Métodos aceitos: GET.');
+    }
+    return respostaErro(404, 'Rota de fotos não encontrada.');
   }
 
   /* ---- /api/estoque/... ---- */

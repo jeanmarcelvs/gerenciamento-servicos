@@ -27,6 +27,16 @@
     }
   ],
 
+  // Fotos de serviços (Cloudflare R2 — camada gratuita).
+  // O bucket precisa existir ANTES do deploy:
+  //   npx wrangler r2 bucket create gerenciamento-servicos-fotos
+  "r2_buckets": [
+    {
+      "binding": "FOTOS",
+      "bucket_name": "gerenciamento-servicos-fotos"
+    }
+  ],
+
   // Observabilidade (logs no painel da Cloudflare).
   "observability": {
     "enabled": true

@@ -40,9 +40,11 @@
       ? setTimeout(function () { controlador.abort(); }, limite)
       : null;
 
+    const ehFormData = typeof FormData !== 'undefined' && opts.body instanceof FormData;
     const cabecalhos = Object.assign(
       { Accept: 'application/json' },
-      opts.body ? { 'Content-Type': 'application/json' } : {},
+      opts.body && !ehFormData ? { 'Content-Type': 'application/json' } : {},
+      config.apiToken ? { Authorization: 'Bearer ' + config.apiToken } : {},
       opts.headers || {}
     );
 
@@ -55,7 +57,7 @@
       resposta = await fetch(BASE + caminho, {
         method: opts.method || 'GET',
         headers: cabecalhos,
-        body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+        body: opts.body === undefined ? undefined : (ehFormData ? opts.body : JSON.stringify(opts.body)),
         signal: controlador ? controlador.signal : undefined,
         cache: 'no-store'
       });
@@ -169,6 +171,48 @@
     /** Envia um backup completo para POST /api/importar. */
     async importar(dados) {
       return requisicao('/importar', { method: 'POST', body: dados });
+    },
+
+    /** Fotos de serviços (metadados no D1, arquivos no R2).
+     *  Não são guardadas no localStorage nem no JSON de clientes. */
+    fotos: {
+      /** URL absoluta/relativa do arquivo da foto para uso em <img src>. */
+      urlArquivo(foto) {
+        const id = foto && typeof foto === 'object' ? foto.id : foto;
+        return BASE + '/fotos/' + encodeURIComponent(id) + '/arquivo';
+      },
+
+      /** Lista fotos do cliente. tarefaId null/'' => fotos gerais (tarefa_id IS NULL).
+       *  tarefaId undefined => todas as fotos do cliente. */
+      async listar(clienteId, tarefaId) {
+        const partes = [];
+        if (clienteId) partes.push('clienteId=' + encodeURIComponent(clienteId));
+        if (tarefaId !== undefined) {
+          const valor = tarefaId === null || tarefaId === '' ? 'null' : String(tarefaId);
+          partes.push('tarefaId=' + encodeURIComponent(valor));
+        }
+        const query = partes.length ? '?' + partes.join('&') : '';
+        const resposta = await requisicao('/fotos' + query, { timeoutMs: 30000 });
+        return (resposta && resposta.fotos) || [];
+      },
+
+      /** Envia uma imagem via multipart/form-data (sem definir Content-Type manualmente).
+       *  dados = { clienteId, tarefaId?, descricao?, arquivo } */
+      async enviar(dados) {
+        const d = dados || {};
+        if (!d.arquivo) throw ApiError('Selecione uma imagem para enviar.', 400);
+        const form = new FormData();
+        form.append('arquivo', d.arquivo, d.arquivo.name || 'foto');
+        form.append('clienteId', d.clienteId || '');
+        if (d.tarefaId) form.append('tarefaId', d.tarefaId);
+        if (d.descricao) form.append('descricao', d.descricao);
+        return requisicao('/fotos', { method: 'POST', body: form, timeoutMs: 60000 });
+      },
+
+      /** Remove a foto (R2 + D1). */
+      async excluir(id) {
+        return requisicao('/fotos/' + encodeURIComponent(id), { method: 'DELETE' });
+      }
     },
 
     /** Operações de estoque (mesmo objeto do localStorage). */

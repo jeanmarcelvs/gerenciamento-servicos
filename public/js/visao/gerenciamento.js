@@ -227,6 +227,9 @@ function renderizarLinhaTarefaGerenciamento(tarefa = {}) {
             try { total = EstoqueIntegracao.contarMovimentosDoContexto(estado.idClienteAtivo, tarefa.id); } catch (_) { total = 0; }
             return `<button type="button" onclick="abrirModalMovimentacaoEstoque('${estado.idClienteAtivo || ''}','${tarefa.id}')" class="text-xs px-2 py-1 rounded font-bold transition-all shrink-0 flex items-center ${total ? 'bg-zinc-100 text-zinc-700 border border-zinc-300' : 'bg-zinc-100 text-zinc-500 hover:bg-zinc-200 hover:text-zinc-700'}" title="Movimentar estoque desta atividade (${total} lançamento(s))">
               <i class="fa-solid fa-boxes-stacked mr-1"></i> Estoque${total ? ' ' + total : ''}
+            </button>
+            <button type="button" onclick="abrirModalFotosTarefa('${tarefa.id}')" class="fotos-task-btn text-xs px-2 py-1 rounded font-bold transition-all shrink-0 flex items-center bg-zinc-100 text-zinc-600 hover:bg-zinc-200 hover:text-zinc-800" title="Fotos desta atividade">
+              <i class="fa-solid fa-camera mr-1"></i> Fotos
             </button>`;
           })() : ''}
         </div>
@@ -633,6 +636,9 @@ Visao.templates.push({
                     class="mgmt-btn mgmt-btn-urgent" title="Alternar urgência global do registro">
               <i class="fa-solid fa-triangle-exclamation"></i><span>Urgência</span>
             </button>
+            <button type="button" onclick="abrirModalFotosCliente()" class="mgmt-btn mgmt-btn-soft" title="Fotos gerais do serviço/cliente">
+              <i class="fa-solid fa-camera"></i><span>Fotos</span>
+            </button>
             <button type="button" onclick="salvarEFecharTelaGerenciamento()" class="mgmt-btn mgmt-btn-primary">
               <i class="fa-solid fa-floppy-disk"></i><span>Salvar</span>
             </button>
@@ -822,8 +828,292 @@ Visao.templates.push({
 `
 });
 
+/* =====================================================================
+ * Fotos de serviços (R2 + D1) — modal de upload, miniaturas e ampliação
+ * ---------------------------------------------------------------------
+ * As fotos NÃO entram no JSON de clientes nem no localStorage: vivem no
+ * servidor e são carregadas sob demanda pelo modal.
+ * ===================================================================== */
+const fotosEstado = { clienteId: null, tarefaId: null, fotos: [] };
+
+function escaparTextoFotos(valor) {
+  return String(valor == null ? '' : valor)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
+function garantirModalFotos() {
+  let modal = document.getElementById('modal-fotos-servico');
+  if (modal) return modal;
+  modal = document.createElement('div');
+  modal.id = 'modal-fotos-servico';
+  modal.className = 'fixed inset-0 z-50 bg-zinc-900/40 backdrop-blur-sm flex items-center justify-center p-4 hidden no-print';
+  modal.setAttribute('role', 'dialog');
+  modal.setAttribute('aria-modal', 'true');
+  modal.innerHTML = `
+    <div class="fotos-modal-painel bg-white rounded-xl max-w-2xl w-full shadow-xl border border-zinc-200 flex flex-col max-h-[92vh] overflow-hidden">
+      <div class="flex items-start justify-between gap-3 border-b border-zinc-200 p-4">
+        <div class="min-w-0">
+          <h3 id="fotos-modal-titulo" class="font-bold text-base text-zinc-900">Fotos do serviço</h3>
+          <p id="fotos-modal-sub" class="text-xs text-zinc-500 mt-0.5"></p>
+        </div>
+        <button type="button" onclick="fecharModalFotos()" class="text-zinc-400 hover:text-zinc-700 p-1" aria-label="Fechar fotos"><i class="fa-solid fa-xmark text-lg"></i></button>
+      </div>
+      <div class="p-4 space-y-3 border-b border-zinc-100 bg-zinc-50/60">
+        <div class="flex flex-col sm:flex-row gap-2 sm:items-center">
+          <label class="fotos-upload-btn flex-1">
+            <i class="fa-solid fa-camera"></i>
+            <span id="fotos-upload-rotulo">Selecionar / tirar fotos</span>
+            <input type="file" id="fotos-input-arquivo" accept="image/*" capture="environment" multiple class="hidden">
+          </label>
+          <input type="text" id="fotos-input-descricao" maxlength="500" placeholder="Descrição (opcional)" class="fotos-desc-input text-sm border border-zinc-300 rounded-lg px-3 py-2 bg-white flex-1">
+        </div>
+        <p id="fotos-status" class="text-xs text-zinc-500 min-h-[16px]"></p>
+      </div>
+      <div class="p-4 overflow-y-auto flex-1">
+        <div id="fotos-lista" class="fotos-grid"></div>
+      </div>
+    </div>`;
+  document.body.appendChild(modal);
+
+  const input = modal.querySelector('#fotos-input-arquivo');
+  if (input) {
+    input.addEventListener('change', () => { enviarFotosModal(); });
+  }
+  return modal;
+}
+
+function garantirVisualizadorFoto() {
+  let visor = document.getElementById('foto-ampliada-overlay');
+  if (visor) return visor;
+  visor = document.createElement('div');
+  visor.id = 'foto-ampliada-overlay';
+  visor.className = 'fixed inset-0 z-[60] bg-black/90 hidden items-center justify-center p-4 no-print';
+  visor.innerHTML = `
+    <button type="button" onclick="fecharFotoAmpliada()" class="absolute top-4 right-4 text-white/80 hover:text-white bg-black/50 rounded-full w-11 h-11 flex items-center justify-center" aria-label="Fechar foto"><i class="fa-solid fa-xmark text-xl"></i></button>
+    <img id="foto-ampliada-img" alt="Foto ampliada" class="max-w-full max-h-full object-contain rounded-lg shadow-2xl">
+    <p id="foto-ampliada-legenda" class="absolute bottom-4 left-4 right-4 text-center text-xs text-white/80"></p>`;
+  visor.addEventListener('click', (evt) => {
+    if (evt.target === visor) fecharFotoAmpliada();
+  });
+  document.body.appendChild(visor);
+  return visor;
+}
+
+function ampliarFotoModal(id) {
+  const foto = (fotosEstado.fotos || []).find(f => f.id === id);
+  if (!foto) return;
+  const visor = garantirVisualizadorFoto();
+  const img = visor.querySelector('#foto-ampliada-img');
+  const legenda = visor.querySelector('#foto-ampliada-legenda');
+  const api = window.ApiD1;
+  if (img) img.src = api && api.fotos ? api.fotos.urlArquivo(foto) : (foto.url || '');
+  if (legenda) {
+    const partes = [foto.nomeArquivo, foto.descricao].filter(Boolean);
+    legenda.textContent = partes.join(' · ');
+  }
+  visor.classList.remove('hidden');
+  visor.classList.add('flex');
+}
+
+function fecharFotoAmpliada() {
+  const visor = document.getElementById('foto-ampliada-overlay');
+  if (!visor) return;
+  visor.classList.add('hidden');
+  visor.classList.remove('flex');
+  const img = visor.querySelector('#foto-ampliada-img');
+  if (img) img.removeAttribute('src');
+}
+
+function abrirModalFotosServico(clienteId, tarefaId, tituloTarefa) {
+  if (!clienteId) {
+    if (typeof exibirAviso === 'function') exibirAviso('Abra um cadastro para ver as fotos.');
+    return;
+  }
+  const tarefa = tarefaId ? String(tarefaId) : null;
+  fotosEstado.clienteId = clienteId;
+  fotosEstado.tarefaId = tarefa;
+  fotosEstado.fotos = [];
+
+  const modal = garantirModalFotos();
+  const titulo = modal.querySelector('#fotos-modal-titulo');
+  const sub = modal.querySelector('#fotos-modal-sub');
+  const input = modal.querySelector('#fotos-input-arquivo');
+  const desc = modal.querySelector('#fotos-input-descricao');
+  if (titulo) titulo.textContent = tarefa ? 'Fotos da atividade' : 'Fotos gerais do serviço';
+  if (sub) {
+    const cliente = (estado.dadosClientes || []).find(c => c.id === clienteId);
+    const tarefaObj = tarefa && cliente ? (cliente.tasks || []).find(t => t.id === tarefa) : null;
+    const partes = [];
+    if (cliente) partes.push((cliente.code ? cliente.code + ' · ' : '') + (cliente.name || ''));
+    if (tarefaObj) partes.push(tarefaObj.text || tarefaObj.code || '');
+    else if (tarefa && tituloTarefa) partes.push(tituloTarefa);
+    sub.textContent = partes.join(' — ') || 'Fotos armazenadas no servidor (R2).';
+  }
+  if (input) input.value = '';
+  if (desc) desc.value = '';
+  modal.classList.remove('hidden');
+  carregarFotosModal();
+}
+
+function abrirModalFotosCliente() {
+  abrirModalFotosServico(estado.idClienteAtivo, null);
+}
+
+function abrirModalFotosTarefa(tarefaId) {
+  abrirModalFotosServico(estado.idClienteAtivo, tarefaId);
+}
+
+function fecharModalFotos() {
+  fecharFotoAmpliada();
+  const modal = document.getElementById('modal-fotos-servico');
+  if (modal) modal.classList.add('hidden');
+  fotosEstado.clienteId = null;
+  fotosEstado.tarefaId = null;
+  fotosEstado.fotos = [];
+}
+
+function definirStatusFotos(mensagem, tipo) {
+  const status = document.getElementById('fotos-status');
+  if (!status) return;
+  status.textContent = mensagem || '';
+  status.className = 'text-xs min-h-[16px] ' + (tipo === 'erro' ? 'text-rose-700 font-semibold' : tipo === 'ok' ? 'text-emerald-700' : 'text-zinc-500');
+}
+
+function renderizarFotosModal(fotos) {
+  const lista = document.getElementById('fotos-lista');
+  if (!lista) return;
+  lista.innerHTML = '';
+  const api = window.ApiD1;
+  if (!fotos || fotos.length === 0) {
+    lista.innerHTML = '<p class="fotos-vazio text-xs text-zinc-400 italic col-span-full">Nenhuma foto enviada ainda. Use “Selecionar / tirar fotos” para enviar.</p>';
+    return;
+  }
+  fotos.forEach(foto => {
+    const url = api && api.fotos ? api.fotos.urlArquivo(foto) : (foto.url || '');
+    const card = document.createElement('div');
+    card.className = 'foto-card group';
+    card.innerHTML = `
+      <button type="button" class="foto-miniatura-btn" onclick="ampliarFotoModal('${escaparTextoFotos(foto.id)}')" title="Ampliar foto">
+        <img src="${escaparTextoFotos(url)}" alt="${escaparTextoFotos(foto.descricao || foto.nomeArquivo || 'Foto')}" loading="lazy">
+      </button>
+      <button type="button" class="foto-excluir-btn" onclick="excluirFotoModal('${escaparTextoFotos(foto.id)}')" title="Excluir foto" aria-label="Excluir foto">
+        <i class="fa-solid fa-trash-can"></i>
+      </button>
+      <div class="foto-meta">
+        <span class="foto-nome" title="${escaparTextoFotos(foto.nomeArquivo || '')}">${escaparTextoFotos(foto.descricao || foto.nomeArquivo || 'Foto')}</span>
+        <span class="foto-data">${escaparTextoFotos((foto.criadoEm || '').slice(0, 10).split('-').reverse().join('/'))}</span>
+      </div>`;
+    const img = card.querySelector('img');
+    if (img) {
+      img.addEventListener('error', () => {
+        img.alt = 'Não foi possível carregar a imagem';
+        img.classList.add('foto-img-erro');
+      });
+    }
+    lista.appendChild(card);
+  });
+}
+
+async function carregarFotosModal() {
+  const lista = document.getElementById('fotos-lista');
+  if (lista) lista.innerHTML = '<p class="fotos-vazio text-xs text-zinc-400 italic col-span-full">Carregando fotos…</p>';
+  definirStatusFotos('', '');
+  const api = window.ApiD1;
+  if (!api || !api.fotos) {
+    if (lista) lista.innerHTML = '<p class="fotos-vazio text-xs text-rose-600 col-span-full">Fotos indisponíveis: cliente da API não carregado.</p>';
+    return;
+  }
+  try {
+    const fotos = await api.fotos.listar(fotosEstado.clienteId, fotosEstado.tarefaId);
+    fotosEstado.fotos = fotos;
+    renderizarFotosModal(fotos);
+  } catch (erro) {
+    fotosEstado.fotos = [];
+    if (lista) {
+      lista.innerHTML = `<p class="fotos-vazio text-xs text-rose-600 col-span-full">Não foi possível carregar as fotos: ${escaparTextoFotos((erro && erro.message) || 'falha na API')}</p>`;
+    }
+    definirStatusFotos('Falha ao carregar as fotos. Verifique a conexão e tente novamente.', 'erro');
+  }
+}
+
+async function enviarFotosModal() {
+  const input = document.getElementById('fotos-input-arquivo');
+  const descInput = document.getElementById('fotos-input-descricao');
+  if (!input || !input.files || input.files.length === 0) return;
+  const api = window.ApiD1;
+  if (!api || !api.fotos) {
+    definirStatusFotos('Fotos indisponíveis: cliente da API não carregado.', 'erro');
+    input.value = '';
+    return;
+  }
+  const arquivos = Array.from(input.files);
+  const descricao = descInput ? descInput.value.trim() : '';
+  let enviadas = 0;
+  const falhas = [];
+
+  for (let i = 0; i < arquivos.length; i++) {
+    const arquivo = arquivos[i];
+    definirStatusFotos(`Enviando ${i + 1} de ${arquivos.length}: ${arquivo.name}…`, '');
+    try {
+      await api.fotos.enviar({
+        clienteId: fotosEstado.clienteId,
+        tarefaId: fotosEstado.tarefaId,
+        descricao: descricao,
+        arquivo: arquivo
+      });
+      enviadas += 1;
+    } catch (erro) {
+      falhas.push(`${arquivo.name}: ${(erro && erro.message) || 'falha no envio'}`);
+    }
+  }
+
+  input.value = '';
+  if (descInput && enviadas > 0) descInput.value = '';
+
+  if (falhas.length === 0) {
+    definirStatusFotos(`${enviadas} foto(s) enviada(s) com sucesso.`, 'ok');
+  } else if (enviadas > 0) {
+    definirStatusFotos(`${enviadas} enviada(s); ${falhas.length} falhou(aram): ${falhas.join(' | ')}`, 'erro');
+  } else {
+    definirStatusFotos(`Não foi possível enviar: ${falhas.join(' | ')}`, 'erro');
+  }
+  await carregarFotosModal();
+}
+
+async function excluirFotoModal(id) {
+  const foto = (fotosEstado.fotos || []).find(f => f.id === id);
+  if (!foto) return;
+  if (!confirm('Excluir esta foto definitivamente? Ela será removida do servidor.')) return;
+  const api = window.ApiD1;
+  if (!api || !api.fotos) {
+    definirStatusFotos('Fotos indisponíveis: cliente da API não carregado.', 'erro');
+    return;
+  }
+  try {
+    definirStatusFotos('Excluindo foto…', '');
+    await api.fotos.excluir(id);
+    fecharFotoAmpliada();
+    await carregarFotosModal();
+    definirStatusFotos('Foto excluída.', 'ok');
+  } catch (erro) {
+    definirStatusFotos(`Não foi possível excluir: ${(erro && erro.message) || 'falha na API'}`, 'erro');
+  }
+}
+
   return {
     abrirTelaGerenciamento,
+    abrirModalFotosCliente,
+    abrirModalFotosTarefa,
+    abrirModalFotosServico,
+    ampliarFotoModal,
+    enviarFotosModal,
+    excluirFotoModal,
+    fecharFotoAmpliada,
+    fecharModalFotos,
     adicionarObservacaoGerenciamento,
     adicionarTarefaGerenciamento,
     alternarUrgenciaTarefa,

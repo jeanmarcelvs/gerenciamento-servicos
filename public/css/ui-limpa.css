@@ -2125,3 +2125,111 @@ body.modal-estoque-aberto .fab-novo { display: none !important; }
   .stock-reclass-preview { grid-template-columns: repeat(2, minmax(0,1fr)); }
   .stock-reclass-list-scroll { max-height: 38dvh; }
 }
+
+/* =====================================================================
+ * Fotos de serviços (modal de upload, miniaturas e visualizador)
+ * ===================================================================== */
+.fotos-upload-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: #18181b;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.fotos-upload-btn:hover { background: #27272a; }
+.fotos-upload-btn input[type="file"] { display: none; }
+.fotos-desc-input { min-height: 40px; }
+.fotos-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 12px;
+}
+.foto-card {
+  position: relative;
+  border: 1px solid #e4e4e7;
+  border-radius: 10px;
+  background: #fff;
+  overflow: hidden;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+.foto-miniatura-btn {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  padding: 0;
+  border: 0;
+  background: #f4f4f5;
+  cursor: zoom-in;
+  overflow: hidden;
+}
+.foto-miniatura-btn img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.2s ease;
+}
+.foto-miniatura-btn:hover img { transform: scale(1.04); }
+.foto-miniatura-btn img.foto-img-erro { opacity: 0.35; }
+.foto-excluir-btn {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  border: 0;
+  background: rgba(24, 24, 27, 0.72);
+  color: #fff;
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.foto-excluir-btn:hover { background: #be123c; }
+.foto-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  min-width: 0;
+}
+.foto-nome {
+  font-size: 11px;
+  font-weight: 600;
+  color: #3f3f46;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.foto-data {
+  font-size: 10px;
+  color: #a1a1aa;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.fotos-modal-painel { max-height: 92vh; }
+@media (max-width: 640px) {
+  #modal-fotos-servico { padding: 0; }
+  .fotos-modal-painel {
+    max-width: 100%;
+    width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+    border: 0;
+  }
+  .fotos-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fotos-upload-btn { min-height: 44px; width: 100%; }
+  .fotos-desc-input { min-height: 44px; font-size: 16px; }
+  .foto-excluir-btn { width: 36px; height: 36px; }
+}
