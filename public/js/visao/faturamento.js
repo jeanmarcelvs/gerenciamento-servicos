@@ -687,17 +687,35 @@ Object.assign(Visao, (() => {
             <p class="fat-subtitle">Jean Marcel — Engenheiro Eletricista</p>
           </div>
           <div class="fat-emissao">
-            <p><strong>Período apurado:</strong> ${escapar(resumo.periodo.rotulo)}</p>
-            <p><strong>Emissão:</strong> ${escapar(dataEmissao)} às ${escapar(horaEmissao)}</p>
-            <p><strong>Registros:</strong> ${resumo.registros.length}</p>
+            <p><strong>Emissão</strong> ${escapar(dataEmissao)} · ${escapar(horaEmissao)}</p>
+            <p><strong>Registros</strong> ${resumo.registros.length}</p>
           </div>
         </div>
 
-        <div class="fat-summary fat-summary-unico">
+        <div class="fat-summary">
+          <div class="fat-summary-box">
+            <span class="fat-summary-label">Valor fixo</span>
+            <span class="fat-summary-value">R$ ${formatarMoeda(resumo.valorFixo)}</span>
+          </div>
+          <div class="fat-summary-box">
+            <span class="fat-summary-label">Instalações concluídas</span>
+            <span class="fat-summary-value">${resumo.concluidas}</span>
+          </div>
+          <div class="fat-summary-box">
+            <span class="fat-summary-label">Valor variável</span>
+            <span class="fat-summary-value">R$ ${formatarMoeda(resumo.valorVariavel)}</span>
+          </div>
           <div class="fat-summary-box fat-summary-total">
-            <span class="fat-summary-label">TOTAL A RECEBER</span>
+            <span class="fat-summary-label">Total a receber</span>
             <span class="fat-summary-value">R$ ${formatarMoeda(resumo.total)}</span>
           </div>
+        </div>
+
+        <div class="fat-filters">
+          <span class="fat-filters-label">Parâmetros</span>
+          <span class="fat-filter-item">Período: ${escapar(resumo.periodo.rotulo)}</span>
+          <span class="fat-filter-item">Base: ${escapar(resumo.rotuloBaseData)}</span>
+          <span class="fat-filter-item">Escopo: ${escapar(resumo.rotuloEscopo)}</span>
         </div>
 
         ${htmlConferenciaFaturamento(resumo)}
@@ -706,13 +724,15 @@ Object.assign(Visao, (() => {
         ${corpoTabela}
 
         <div class="fat-footer">
-          <div class="fat-sign">
-            <div class="fat-sign-line"></div>
-            <span>Jean Marcel — Engenheiro Eletricista · CREA-AL 021480154-3</span>
-          </div>
-          <div class="fat-sign">
-            <div class="fat-sign-line"></div>
-            <span>Conferido por / Data</span>
+          <div class="fat-signs">
+            <div class="fat-sign">
+              <div class="fat-sign-line"></div>
+              <span>Jean Marcel — Engenheiro Eletricista · CREA-AL 021480154-3</span>
+            </div>
+            <div class="fat-sign">
+              <div class="fat-sign-line"></div>
+              <span>Conferido por / Data</span>
+            </div>
           </div>
           <p class="fat-conferencia">
             Documento de conferência gerado em ${escapar(dataEmissao)} às ${escapar(horaEmissao)}.

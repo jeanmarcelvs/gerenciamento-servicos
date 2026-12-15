@@ -474,77 +474,110 @@ Object.assign(Controlador, (() => {
     const area = document.getElementById('print-stock-report');
     if (!area) return;
 
+    const rotuloTipo = tipo => ROTULOS_TIPO[tipo] || tipo;
+    const classeTipo = tipo => {
+      const chave = String(tipo || '').toLowerCase();
+      return chave === 'entrada' ? 'stk-tipo-entrada'
+        : chave === 'saida' ? 'stk-tipo-saida'
+        : chave === 'ajuste' ? 'stk-tipo-ajuste'
+        : chave === 'cadastro' ? 'stk-tipo-cadastro' : '';
+    };
+
     const linhas = listaDetalhe.map(mov => {
       const material = porId.get(mov.materialId);
       const classe = classificacaoDoMovimento(mov);
       return `<tr>
-        <td>${formatarParaDDMMAAAA(String(mov.data).slice(0, 10))}</td>
-        <td>${escaparAtributo(mov.desc)}${material ? ' <span style="color:#64748b">(' + escaparAtributo(material.un) + ')</span>' : ''}</td>
-        <td>${escaparAtributo(rotuloOrigem(mov))}<br><span style="color:#64748b">${classe === 'interno' ? 'Serviço interno' : classe === 'externo' ? 'Obra externa' : classe === 'nota' ? 'Nota fiscal' : 'Sem vínculo'}</span></td>
-        <td style="text-align:center">${escaparAtributo(ROTULOS_TIPO[mov.tipo] || mov.tipo)}</td>
-        <td style="text-align:right">${formatarNumero(Math.abs(variacaoDoMovimento(mov)))}</td>
-        <td style="text-align:right">${formatarMoeda(valorDoMovimento(mov, porId))}</td>
-        <td style="text-align:center">${formatarNumero(mov.saldoAnterior)} → ${formatarNumero(mov.saldoNovo)}</td>
-        <td>${escaparAtributo(mov.obs || '')}</td>
+        <td class="stk-cod">${formatarParaDDMMAAAA(String(mov.data).slice(0, 10))}<div class="fat-mini">${new Date(mov.data).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</div></td>
+        <td><div class="stk-forte">${escaparAtributo(mov.desc)}</div>${material ? `<div class="fat-mini">${escaparAtributo(material.categoria || '')} · ${escaparAtributo(material.un || '')}</div>` : ''}</td>
+        <td>${escaparAtributo(rotuloOrigem(mov))}<div class="fat-mini">${classe === 'interno' ? 'Serviço interno' : classe === 'externo' ? 'Obra externa' : classe === 'nota' ? 'Nota fiscal' : 'Sem vínculo'}</div></td>
+        <td class="stk-center"><span class="stk-tipo ${classeTipo(mov.tipo)}">${escaparAtributo(rotuloTipo(mov.tipo))}</span></td>
+        <td class="stk-qtd">${formatarNumero(Math.abs(variacaoDoMovimento(mov)))}</td>
+        <td class="stk-qtd">${formatarMoeda(valorDoMovimento(mov, porId))}</td>
+        <td class="stk-saldo">${formatarNumero(mov.saldoAnterior)} → ${formatarNumero(mov.saldoNovo)}</td>
+        <td>${escaparAtributo(mov.obs || '—')}</td>
       </tr>`;
     }).join('');
 
+    const cartao = (rotulo, valor, detalhe) => `
+      <div class="stk-kpi">
+        <span class="stk-kpi-label">${rotulo}</span>
+        <span class="stk-kpi-value">${valor}</span>
+        <span class="fat-mini">${detalhe}</span>
+      </div>`;
+
     area.innerHTML = `
-      <div style="font-family: Arial, Helvetica, sans-serif; color:#0f172a; padding: 6px 0;">
-        <div style="display:flex; justify-content:space-between; align-items:flex-start; border-bottom:2px solid #0f172a; padding-bottom:8px; margin-bottom:10px;">
+      <div class="stk-report">
+        <div class="stk-header">
           <div>
-            <h1 style="font-size:16pt; margin:0;">Relatório de Movimentações de Estoque</h1>
-            <p style="font-size:9pt; margin:3px 0 0; color:#475569;">Quadro de Controle de Obras &amp; Serviços — Jean Marcel, Eng. Eletricista</p>
-            <p style="font-size:8pt; margin:2px 0 0; color:#64748b;">${escaparAtributo(rotuloFiltrosRelatorio())}</p>
+            <h1 class="stk-title">Relatório de Movimentações de Estoque</h1>
+            <p class="stk-subtitle">Quadro de Controle de Obras &amp; Serviços — Jean Marcel, Eng. Eletricista</p>
           </div>
-          <div style="text-align:right; font-size:8pt; color:#475569;">
-            <div>Gerado em ${formatarParaDDMMAAAA(obterDataHoje())}</div>
-            <div>${listaDetalhe.length} lançamento(s) · contagens sem vínculo ${incluirContagens ? 'incluídas' : 'excluídas'}</div>
+          <div class="stk-meta">
+            <div><strong>Emissão:</strong> ${formatarParaDDMMAAAA(obterDataHoje())}</div>
+            <div><strong>Lançamentos:</strong> ${listaDetalhe.length}</div>
+            <div><strong>Contagens:</strong> ${incluirContagens ? 'incluídas' : 'excluídas'}</div>
           </div>
         </div>
 
-        <table style="width:100%; border-collapse:collapse; font-size:7.5pt; margin-bottom:10px;">
-          <tr style="background:#f1f5f9;">
-            <td style="border:1px solid #cbd5e1; padding:5px;"><strong>TOTAL UNIFICADO</strong><br>${formatarMoeda(porDestino.unificado.valor)}<br><span style="font-size:7pt;color:#64748b;">${porDestino.unificado.lancamentos} lanç. · ${porDestino.unificado.itens} itens · ${formatarNumero(porDestino.unificado.quantidade)} un.</span></td>
-            <td style="border:1px solid #cbd5e1; padding:5px;"><strong>Serviços internos</strong><br>${formatarMoeda(porDestino.interno.valor)}<br><span style="font-size:7pt;color:#64748b;">${porDestino.interno.lancamentos} lanç. · ${porDestino.interno.itens} itens</span></td>
-            <td style="border:1px solid #cbd5e1; padding:5px;"><strong>Obras externas</strong><br>${formatarMoeda(porDestino.externo.valor)}<br><span style="font-size:7pt;color:#64748b;">${porDestino.externo.lancamentos} lanç. · ${porDestino.externo.itens} itens</span></td>
-            <td style="border:1px solid #cbd5e1; padding:5px;"><strong>Sem destino</strong><br>${formatarMoeda(porDestino.semDestino.valor)}<br><span style="font-size:7pt;color:#64748b;">${porDestino.semDestino.lancamentos} lanç. · ${porDestino.semDestino.itens} itens</span></td>
-            <td style="border:1px solid #cbd5e1; padding:5px;"><strong>Entradas / Saídas / Ajustes</strong><br>${formatarMoeda(resumo.entradas.valor)} · ${formatarMoeda(resumo.saidas.valor)} · ${formatarMoeda(resumo.ajustes.valor)}<br><span style="font-size:7pt;color:#64748b;">Em estoque: ${formatarMoeda(estoqueAtual.valor)} · ${formatarNumero(estoqueAtual.quantidade)} un.</span></td>
-          </tr>
-        </table>
+        <div class="stk-filters">
+          <span class="stk-filters-label">Filtros</span>
+          <span class="stk-filter-item">${escaparAtributo(rotuloFiltrosRelatorio())}</span>
+        </div>
 
-        <table style="width:100%; border-collapse:collapse; font-size:7pt; margin-bottom:10px;">
-          <tr style="background:#fafafa;">
-            <td style="border:1px solid #cbd5e1; padding:4px;"><strong>Sem destino · compras por nota</strong><br>${formatarMoeda(porDestino.comprasNota.valor)}<br><span style="color:#64748b;">${porDestino.comprasNota.lancamentos} lanç. · ${formatarNumero(porDestino.comprasNota.quantidade)} un.</span></td>
-            <td style="border:1px solid #cbd5e1; padding:4px;"><strong>Sem destino · ajustes</strong><br>${formatarMoeda(porDestino.ajustes.valor)}<br><span style="color:#64748b;">${porDestino.ajustes.lancamentos} lanç. · ${formatarNumero(porDestino.ajustes.quantidade)} un.</span></td>
-            <td style="border:1px solid #cbd5e1; padding:4px;"><strong>Sem destino · exclusões</strong><br>${formatarMoeda(porDestino.exclusoes.valor)}<br><span style="color:#64748b;">${porDestino.exclusoes.lancamentos} lanç. · ${formatarNumero(porDestino.exclusoes.quantidade)} un.</span></td>
-            <td style="border:1px solid #cbd5e1; padding:4px;"><strong>Sem destino · contagens</strong><br>${formatarMoeda(porDestino.contagens.valor)}<br><span style="color:#64748b;">${porDestino.contagens.lancamentos} lanç. · ${formatarNumero(porDestino.contagens.quantidade)} un.</span></td>
-            <td style="border:1px solid #cbd5e1; padding:4px;"><strong>Sem destino · saídas avulsas</strong><br>${formatarMoeda(porDestino.saidasAvulsas.valor)}<br><span style="color:#64748b;">${porDestino.saidasAvulsas.lancamentos} lanç. · ${formatarNumero(porDestino.saidasAvulsas.quantidade)} un.</span></td>
-          </tr>
-        </table>
+        <div class="stk-kpis">
+          ${cartao('Total unificado', formatarMoeda(porDestino.unificado.valor), `${porDestino.unificado.lancamentos} lanç. · ${porDestino.unificado.itens} itens · ${formatarNumero(porDestino.unificado.quantidade)} un.`)}
+          ${cartao('Serviços internos', formatarMoeda(porDestino.interno.valor), `${porDestino.interno.lancamentos} lanç. · ${porDestino.interno.itens} itens`)}
+          ${cartao('Obras externas', formatarMoeda(porDestino.externo.valor), `${porDestino.externo.lancamentos} lanç. · ${porDestino.externo.itens} itens`)}
+          ${cartao('Sem destino', formatarMoeda(porDestino.semDestino.valor), `${porDestino.semDestino.lancamentos} lanç. · ${porDestino.semDestino.itens} itens`)}
+          ${cartao('Em estoque', formatarMoeda(estoqueAtual.valor), `${formatarNumero(estoqueAtual.quantidade)} un. disponíveis`)}
+        </div>
 
-        <table style="width:100%; border-collapse:collapse; font-size:7.5pt;">
+        <div class="stk-block">
+          <h2 class="fat-h2">Entradas, saídas e ajustes</h2>
+          <div class="stk-kpis" style="grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom:0;">
+            ${cartao('Entradas', formatarMoeda(resumo.entradas.valor), `${resumo.entradas.lancamentos} lanç. · ${formatarNumero(resumo.entradas.qtd)} un.`)}
+            ${cartao('Saídas', formatarMoeda(resumo.saidas.valor), `${resumo.saidas.lancamentos} lanç. · ${formatarNumero(resumo.saidas.qtd)} un.`)}
+            ${cartao('Ajustes', formatarMoeda(resumo.ajustes.valor), `${resumo.ajustes.lancamentos} lanç. · ${formatarNumero(resumo.ajustes.qtd)} un.`)}
+            ${cartao('Contagens sem vínculo', `${contagens.length}`, `${formatarNumero(relatorio.contagensResumo.quantidade)} un. · ${formatarMoeda(relatorio.contagensResumo.valor)}`)}
+          </div>
+        </div>
+
+        <div class="stk-block">
+          <h2 class="fat-h2">Sem destino — composição</h2>
+          <div class="stk-kpis" style="grid-template-columns: repeat(5, minmax(0, 1fr)); margin-bottom:0;">
+            ${cartao('Compras por nota', formatarMoeda(porDestino.comprasNota.valor), `${porDestino.comprasNota.lancamentos} lanç. · ${formatarNumero(porDestino.comprasNota.quantidade)} un.`)}
+            ${cartao('Ajustes', formatarMoeda(porDestino.ajustes.valor), `${porDestino.ajustes.lancamentos} lanç. · ${formatarNumero(porDestino.ajustes.quantidade)} un.`)}
+            ${cartao('Exclusões', formatarMoeda(porDestino.exclusoes.valor), `${porDestino.exclusoes.lancamentos} lanç. · ${formatarNumero(porDestino.exclusoes.quantidade)} un.`)}
+            ${cartao('Contagens', formatarMoeda(porDestino.contagens.valor), `${porDestino.contagens.lancamentos} lanç. · ${formatarNumero(porDestino.contagens.quantidade)} un.`)}
+            ${cartao('Saídas avulsas', formatarMoeda(porDestino.saidasAvulsas.valor), `${porDestino.saidasAvulsas.lancamentos} lanç. · ${formatarNumero(porDestino.saidasAvulsas.quantidade)} un.`)}
+          </div>
+        </div>
+
+        <h2 class="fat-h2">Detalhamento das movimentações</h2>
+        <table class="stk-table">
           <thead>
-            <tr style="background:#e2e8f0;">
-              <th style="border:1px solid #cbd5e1; padding:4px; text-align:left;">Data</th>
-              <th style="border:1px solid #cbd5e1; padding:4px; text-align:left;">Material</th>
-              <th style="border:1px solid #cbd5e1; padding:4px; text-align:left;">Origem / Serviço</th>
-              <th style="border:1px solid #cbd5e1; padding:4px;">Tipo</th>
-              <th style="border:1px solid #cbd5e1; padding:4px; text-align:right;">Qtd.</th>
-              <th style="border:1px solid #cbd5e1; padding:4px; text-align:right;">Valor</th>
-              <th style="border:1px solid #cbd5e1; padding:4px;">Saldo</th>
-              <th style="border:1px solid #cbd5e1; padding:4px; text-align:left;">Obs.</th>
+            <tr>
+              <th style="width:10%">Data / hora</th>
+              <th style="width:20%">Material</th>
+              <th style="width:18%">Origem / serviço</th>
+              <th style="width:10%; text-align:center;">Tipo</th>
+              <th style="width:9%; text-align:right;">Qtd.</th>
+              <th style="width:11%; text-align:right;">Valor</th>
+              <th style="width:10%; text-align:center;">Saldo</th>
+              <th style="width:12%">Observação</th>
             </tr>
           </thead>
-          <tbody>${linhas || '<tr><td colspan="8" style="border:1px solid #cbd5e1; padding:8px; text-align:center;">Nenhum lançamento com os filtros atuais.</td></tr>'}</tbody>
+          <tbody>${linhas || '<tr><td colspan="8" class="stk-empty">Nenhum lançamento com os filtros atuais.</td></tr>'}</tbody>
         </table>
 
-        <p style="margin-top:8px; font-size:7.5pt; color:#64748b;">
+        <p class="stk-note">
           Contagens sem vínculo: ${contagens.length} lançamento(s) · ${formatarNumero(relatorio.contagensResumo.quantidade)} un. · ${formatarMoeda(relatorio.contagensResumo.valor)} — ${incluirContagens ? 'incluídas nos totais acima' : 'excluídas dos totais acima'}.
         </p>
-        <p style="margin-top:12px; font-size:7.5pt; color:#64748b; text-align:center; border-top:1px solid #cbd5e1; padding-top:6px;">
-          Relatório de Estoque — Quadro de Controle de Obras &amp; Serviços · Eng. Eletricista Jean Marcel (CREA-AL 021480154-3)
-        </p>
+
+        <div class="stk-footer">
+          <span>Relatório de Estoque — Quadro de Controle de Obras &amp; Serviços</span>
+          <span>Eng. Eletricista Jean Marcel · CREA-AL 021480154-3</span>
+        </div>
       </div>`;
     window.print();
   }

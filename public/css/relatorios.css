@@ -1,0 +1,582 @@
+/* =====================================================================
+ * css/relatorios.css — sistema visual dos relatórios (impressão / PDF)
+ * ---------------------------------------------------------------------
+ * Carregado por último. Redesenha os três relatórios da aplicação:
+ *   • Relatório de Faturamento            (.fat-report)
+ *   • Relatório Geral de Instalações      (.rel-report)
+ *   • Relatório de Movimentações (Estoque) (.stk-report)
+ *
+ * Diretrizes: A4 retrato, margens generosas, hierarquia clara, colunas com
+ * largura dimensionada, linhas respiráveis, cores impressas com precisão e
+ * rodapé institucional. Nada aqui altera dados.
+ * ===================================================================== */
+
+/* ===== Base de impressão ===== */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm 10mm 14mm 10mm;
+  }
+  html, body {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    background: #fff !important;
+  }
+  #print-executive-content,
+  #print-stock-report {
+    display: block !important;
+    width: 100%;
+    max-width: 190mm;
+    margin: 0 auto;
+    padding: 0;
+  }
+  #print-stock-report { page-break-before: always; }
+  #print-stock-report:empty { display: none !important; }
+  #print-executive-content:empty { display: none !important; }
+}
+
+/* ===== Tipografia e blocos comuns ===== */
+.fat-report, .rel-report, .stk-report {
+  font-family: 'Inter', 'Segoe UI', Arial, Helvetica, sans-serif;
+  color: #0f172a;
+  font-size: 8.6pt;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Cabeçalho institucional (faixa escura) */
+.fat-header, .rel-header, .stk-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 18px;
+  background: #0f172a;
+  color: #fff;
+  border: 0;
+  border-radius: 10px;
+  padding: 14px 18px 13px;
+  margin: 0 0 12px;
+  page-break-inside: avoid;
+}
+.fat-header > div:first-child, .rel-header > div:first-child, .stk-header > div:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.fat-title, .rel-title, .stk-title {
+  font-size: 14pt;
+  font-weight: 800;
+  letter-spacing: .06em;
+  line-height: 1.15;
+  margin: 0;
+  text-transform: uppercase;
+  color: #fff;
+}
+.fat-subtitle, .rel-subtitle, .stk-subtitle {
+  font-size: 8pt;
+  font-weight: 500;
+  color: #cbd5e1;
+  margin: 0;
+  letter-spacing: .01em;
+}
+.fat-emissao, .rel-meta, .stk-meta {
+  text-align: right;
+  font-size: 7.6pt;
+  line-height: 1.6;
+  color: #e2e8f0;
+  flex: none;
+  min-width: 42mm;
+}
+.fat-emissao p, .rel-meta p, .stk-meta p,
+.fat-emissao div, .stk-meta div { margin: 0; }
+.fat-emissao strong, .rel-meta strong, .stk-meta strong {
+  color: #fff;
+  font-weight: 700;
+  letter-spacing: .02em;
+}
+
+/* Faixa de filtros / escopo */
+.fat-filters, .stk-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  border-radius: 8px;
+  padding: 8px 11px;
+  margin: 0 0 12px;
+  font-size: 7.4pt;
+  color: #475569;
+  page-break-inside: avoid;
+}
+.fat-filters-label, .stk-filters-label {
+  font-size: 7pt;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  color: #0f172a;
+}
+.fat-filter-item, .stk-filter-item {
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+  padding: 2px 9px;
+  color: #334155;
+  font-size: 7.2pt;
+}
+
+/* Cartões de indicadores */
+.fat-summary, .rel-kpis, .stk-kpis {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 14px;
+}
+.fat-summary { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.rel-kpis { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.stk-kpis { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.fat-summary-unico { grid-template-columns: minmax(260px, 380px); }
+
+.fat-summary-box, .rel-kpi, .stk-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-left: 3px solid #0f172a;
+  border-radius: 8px;
+  padding: 9px 11px;
+  page-break-inside: avoid;
+}
+.fat-summary-label, .rel-kpi-label, .stk-kpi-label {
+  font-size: 6.6pt;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: .07em;
+  color: #64748b;
+  line-height: 1.3;
+}
+.fat-summary-value, .rel-kpi-value, .stk-kpi-value {
+  font-size: 14pt;
+  font-weight: 800;
+  font-family: 'JetBrains Mono', 'SFMono-Regular', Consolas, monospace;
+  color: #0f172a;
+  letter-spacing: -.02em;
+  line-height: 1.15;
+}
+.fat-summary-total {
+  background: #0f172a;
+  border-color: #0f172a;
+  border-left-color: #0f172a;
+}
+.fat-summary-total .fat-summary-label { color: #cbd5e1; }
+.fat-summary-total .fat-summary-value { color: #fff; }
+.fat-summary-unico .fat-summary-value { font-size: 18pt; }
+
+/* Títulos de seção */
+.fat-h2, .rel-h2, .stk-h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 8.2pt;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: .09em;
+  color: #0f172a;
+  margin: 16px 0 7px;
+  padding-bottom: 5px;
+  border-bottom: 1.5px solid #0f172a;
+}
+.fat-h2:first-child, .rel-h2:first-child, .stk-h2:first-child { margin-top: 0; }
+.fat-h2::before, .rel-h2::before, .stk-h2::before {
+  content: '';
+  width: 3px;
+  height: 10px;
+  background: #0f172a;
+  border-radius: 2px;
+  flex: none;
+}
+.fat-h2-section { margin-top: 16px; }
+
+/* Blocos / seções */
+.fat-block, .rel-section, .stk-block {
+  margin: 0 0 14px;
+}
+.fat-block {
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 10px 12px;
+  page-break-inside: avoid;
+}
+.fat-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+.rel-section-small { max-width: 460px; }
+
+/* Tabelas — dimensionamento e respiro */
+.fat-table, .rel-table, .stk-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 7.9pt;
+  line-height: 1.45;
+  table-layout: fixed;
+}
+.fat-table thead, .rel-table thead, .stk-table thead { display: table-header-group; }
+.fat-table th, .rel-table th, .stk-table th {
+  text-align: left;
+  font-size: 6.6pt;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: .07em;
+  color: #fff;
+  background: #1e293b;
+  border: 0;
+  padding: 6px 8px;
+  vertical-align: middle;
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+.fat-table th:first-child, .rel-table th:first-child, .stk-table th:first-child {
+  border-top-left-radius: 6px;
+}
+.fat-table th:last-child, .rel-table th:last-child, .stk-table th:last-child {
+  border-top-right-radius: 6px;
+}
+.fat-table td, .rel-table td, .stk-table td {
+  border: 0;
+  border-bottom: 1px solid #e2e8f0;
+  padding: 7px 8px;
+  vertical-align: top;
+  word-break: normal;
+  overflow-wrap: anywhere;
+  background: #fff;
+}
+.fat-table tbody tr:nth-child(even) td,
+.rel-table tbody tr:nth-child(even) td,
+.stk-table tbody tr:nth-child(even) td { background: #f8fafc; }
+.fat-row, .rel-row { page-break-inside: avoid; }
+.fat-row-conta td { background: #f8fafc; }
+.fat-table-compact, .rel-compact { font-size: 7.6pt; }
+.fat-table-compact td, .fat-table-compact th,
+.rel-compact td, .rel-compact th { padding: 5px 8px; }
+
+/* Células ricas */
+.fat-cod, .rel-cod, .stk-cod {
+  font-family: 'JetBrains Mono', 'SFMono-Regular', Consolas, monospace;
+  font-size: 7.6pt;
+  color: #334155;
+  letter-spacing: -.01em;
+}
+.fat-cod strong, .rel-cod strong { font-size: 8pt; color: #0f172a; }
+.fat-strong, .rel-forte, .stk-forte { font-weight: 700; color: #0f172a; }
+.fat-mini, .rel-mini, .stk-mini {
+  font-size: 6.9pt;
+  color: #64748b;
+  line-height: 1.45;
+  margin-top: 2px;
+}
+.fat-datas, .rel-datas { font-size: 7.1pt; line-height: 1.55; color: #334155; }
+.fat-center, .rel-center { text-align: center; }
+.fat-right, .rel-right, .stk-right { text-align: right; }
+.fat-center, .fat-right { white-space: nowrap; }
+
+/* Pílulas de status */
+.fat-badge, .rel-badge {
+  display: inline-block;
+  font-size: 6.4pt;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  border: 1px solid #cbd5e1;
+  border-radius: 999px;
+  padding: 2px 7px;
+  white-space: nowrap;
+  color: #334155;
+  background: #f8fafc;
+}
+.fat-badge-concluida, .rel-badge-concluida {
+  border-color: #047857;
+  background: #047857;
+  color: #fff;
+}
+.fat-badge-andamento, .rel-badge-andamento {
+  border-color: #1d4ed8;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+.fat-badge-agendada, .rel-badge-agendada {
+  border-color: #475569;
+  background: #f1f5f9;
+  color: #334155;
+}
+.fat-badge-cancelada, .rel-badge-cancelada {
+  border-color: #cbd5e1;
+  color: #94a3b8;
+  text-decoration: line-through;
+}
+.fat-urgent, .rel-urgent {
+  display: inline-block;
+  margin-top: 3px;
+  font-size: 5.9pt;
+  font-weight: 900;
+  letter-spacing: .06em;
+  background: #be123c;
+  color: #fff;
+  padding: 1px 5px;
+  border-radius: 999px;
+}
+.fat-count {
+  display: inline-block;
+  margin-left: 4px;
+  font-size: 6pt;
+  font-weight: 700;
+  border: 1px dashed #94a3b8;
+  color: #475569;
+  padding: 0 4px;
+  border-radius: 999px;
+}
+
+/* Listas de tarefas e observações dentro das células */
+.fat-sub, .rel-task, .rel-obs li { margin: 0; }
+.fat-sub + .fat-sub { margin-top: 6px; }
+.fat-sub-label {
+  display: block;
+  font-size: 6.2pt;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: .07em;
+  color: #64748b;
+  margin-bottom: 2px;
+}
+.fat-ul, .rel-tasks, .rel-obs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.fat-li, .rel-tasks li, .rel-obs li {
+  font-size: 7pt;
+  line-height: 1.45;
+  color: #334155;
+  padding-left: 9px;
+  position: relative;
+  overflow-wrap: anywhere;
+}
+.fat-li::before, .rel-tasks li::before, .rel-obs li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 4px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #94a3b8;
+}
+.fat-li-ok { color: #475569; }
+.fat-li-pend { color: #0f172a; font-weight: 600; }
+.rel-task-mark { display: none; }
+.rel-task-ok { color: #475569; }
+.rel-task-pend { color: #0f172a; font-weight: 600; }
+.rel-task-code {
+  font-family: 'JetBrains Mono', Consolas, monospace;
+  font-size: 6.4pt;
+  color: #64748b;
+  background: #f1f5f9;
+  border-radius: 4px;
+  padding: 0 4px;
+  margin-right: 3px;
+}
+.fat-ul-cols { columns: 2; column-gap: 18px; }
+
+/* Grupos */
+.fat-group, .rel-group { margin: 0 0 14px; page-break-inside: auto; }
+.fat-group-head, .rel-group-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  border-bottom: 0;
+  border-radius: 8px 8px 0 0;
+  padding: 7px 11px;
+  font-size: 8pt;
+  color: #0f172a;
+}
+.fat-group-head span, .rel-group-head span {
+  font-size: 6.9pt;
+  font-weight: 700;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+}
+.fat-group-head strong, .rel-group-head strong { font-weight: 800; letter-spacing: .01em; }
+.fat-group .fat-table th:first-child, .rel-group .rel-table th:first-child { border-top-left-radius: 0; }
+.fat-group .fat-table th:last-child, .rel-group .rel-table th:last-child { border-top-right-radius: 0; }
+
+/* Totais */
+.rel-total-row td {
+  border-top: 1.5px solid #0f172a;
+  background: #f1f5f9 !important;
+  font-weight: 700;
+}
+
+/* Estados vazios */
+.fat-empty, .rel-empty, .stk-empty {
+  border: 1px dashed #cbd5e1;
+  border-radius: 8px;
+  padding: 24px;
+  text-align: center;
+  color: #64748b;
+  background: #f8fafc;
+  font-size: 8.4pt;
+}
+
+/* Conferência / notas de rodapé do relatório */
+.fat-conf { border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 14px; background: #f8fafc; page-break-inside: avoid; }
+.fat-conf-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 9px 0 4px; }
+.fat-conf-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+.fat-conf-num {
+  font-size: 15pt;
+  font-weight: 800;
+  font-family: 'JetBrains Mono', Consolas, monospace;
+  color: #0f172a;
+  line-height: 1.1;
+}
+.fat-conf-lbl { font-size: 6.7pt; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; color: #334155; }
+.fat-conf-det { font-size: 6.4pt; color: #64748b; line-height: 1.35; }
+.fat-conf-secao { margin-top: 10px; }
+.fat-conf-h3 { font-size: 7.6pt; font-weight: 800; color: #0f172a; margin: 0 0 4px; }
+.fat-conf-table { background: #fff; border: 1px solid #e2e8f0; border-radius: 6px; }
+.fat-conf-vazio { padding: 6px 0; }
+.fat-conf-link {
+  font-size: 6.8pt;
+  font-weight: 700;
+  color: #0f172a;
+  background: #fff;
+  border: 1px solid #cbd5e1;
+  border-radius: 999px;
+  padding: 2px 8px;
+  cursor: pointer;
+}
+
+/* Rodapé institucional */
+.fat-footer, .rel-footer, .stk-footer {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  margin-top: 22px;
+  padding-top: 12px;
+  border-top: 1.5px solid #0f172a;
+  page-break-inside: avoid;
+  font-size: 6.9pt;
+  color: #64748b;
+  line-height: 1.5;
+}
+.rel-footer { gap: 4px; }
+.fat-signs { display: flex; gap: 28px; width: 100%; }
+.fat-sign { flex: 1 1 0; max-width: 46%; margin: 0; }
+.fat-sign-line { border-top: 1px solid #0f172a; margin-bottom: 5px; height: 30px; }
+.fat-sign span { font-size: 7pt; color: #334155; font-weight: 600; }
+.fat-conferencia { margin: 12px 0 0; font-size: 6.8pt; color: #64748b; line-height: 1.5; }
+
+/* Relatório de estoque — classes específicas */
+.stk-block { border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 12px; page-break-inside: avoid; }
+.stk-block .fat-h2 { margin-top: 0; }
+.stk-note {
+  font-size: 6.9pt;
+  color: #64748b;
+  line-height: 1.5;
+  margin: 8px 0 0;
+}
+.stk-table td.stk-qtd, .stk-table th.stk-qtd { text-align: right; white-space: nowrap; }
+.stk-table td.stk-saldo { text-align: center; white-space: nowrap; font-family: 'JetBrains Mono', Consolas, monospace; font-size: 7.2pt; }
+.stk-tipo {
+  display: inline-block;
+  font-size: 6.3pt;
+  font-weight: 800;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  border-radius: 999px;
+  padding: 2px 7px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #334155;
+  white-space: nowrap;
+}
+.stk-tipo-entrada { border-color: #047857; background: #ecfdf5; color: #047857; }
+.stk-tipo-saida { border-color: #be123c; background: #fff1f2; color: #be123c; }
+.stk-tipo-ajuste { border-color: #b45309; background: #fffbeb; color: #b45309; }
+.stk-tipo-cadastro { border-color: #1d4ed8; background: #eff6ff; color: #1d4ed8; }
+
+/* Ajustes de largura de coluna para a tabela de faturamento e geral */
+.fat-report > .fat-table th:nth-child(1), .fat-report > .fat-table td:nth-child(1),
+.fat-group .fat-table th:nth-child(1), .fat-group .fat-table td:nth-child(1) { width: 8%; }
+.fat-report > .fat-table th:nth-child(2), .fat-report > .fat-table td:nth-child(2),
+.fat-group .fat-table th:nth-child(2), .fat-group .fat-table td:nth-child(2) { width: 19%; }
+.fat-report > .fat-table th:nth-child(3), .fat-report > .fat-table td:nth-child(3),
+.fat-group .fat-table th:nth-child(3), .fat-group .fat-table td:nth-child(3) { width: 17%; }
+.fat-report > .fat-table th:nth-child(4), .fat-report > .fat-table td:nth-child(4),
+.fat-group .fat-table th:nth-child(4), .fat-group .fat-table td:nth-child(4) { width: 8%; }
+.fat-report > .fat-table th:nth-child(5), .fat-report > .fat-table td:nth-child(5),
+.fat-group .fat-table th:nth-child(5), .fat-group .fat-table td:nth-child(5) { width: 16%; }
+.fat-report > .fat-table th:nth-child(6), .fat-report > .fat-table td:nth-child(6),
+.fat-group .fat-table th:nth-child(6), .fat-group .fat-table td:nth-child(6) { width: 7%; }
+.fat-report > .fat-table th:nth-child(7), .fat-report > .fat-table td:nth-child(7),
+.fat-group .fat-table th:nth-child(7), .fat-group .fat-table td:nth-child(7) { width: 25%; }
+.fat-conf-table { table-layout: auto; }
+.fat-conf-table td { padding: 4px 6px; }
+
+.rel-report .rel-detail th:nth-child(1) { width: 7%; }
+.rel-report .rel-detail th:nth-child(2) { width: 15%; }
+.rel-report .rel-detail th:nth-child(3) { width: 15%; }
+.rel-report .rel-detail th:nth-child(4) { width: 9%; }
+.rel-report .rel-detail th:nth-child(5) { width: 8%; }
+.rel-report .rel-detail th:nth-child(6) { width: 7%; }
+.rel-report .rel-detail th:nth-child(7) { width: 7%; }
+.rel-report .rel-detail th:nth-child(8) { width: 7%; }
+.rel-report .rel-detail th:nth-child(9) { width: 8%; }
+.rel-report .rel-detail th:nth-child(10) { width: 11%; }
+.rel-report .rel-detail th:nth-child(11) { width: 8%; }
+
+/* Tela: os relatórios só aparecem na impressão, mas a conferência usa os
+   mesmos cartões dentro do modal — mantém leitura confortável. */
+@media screen {
+  .fat-report, .rel-report, .stk-report { font-size: 9pt; }
+}
+
+/* ===== Ajustes finos por relatório (A4 retrato) ===== */
+.rel-report .rel-detail { font-size: 7.2pt; }
+.rel-report .rel-detail td, .rel-report .rel-detail th { padding: 6px 5px; }
+.rel-report .rel-detail .rel-mini { font-size: 6.4pt; }
+.rel-report .rel-detail .rel-tasks li,
+.rel-report .rel-detail .rel-obs li { font-size: 6.6pt; }
+.rel-report .rel-detail .rel-badge { font-size: 5.9pt; padding: 1px 5px; }
+.rel-report .rel-kpis { gap: 7px; }
+.rel-report .rel-kpi { padding: 8px 9px; }
+.rel-report .rel-kpi-value { font-size: 13pt; }
+
+.stk-table { font-size: 7.4pt; }
+.stk-table td, .stk-table th { padding: 6px 6px; }
+.stk-table th { font-size: 6.2pt; }
+.stk-table .fat-mini { font-size: 6.4pt; }
+
+@media print {
+  .rel-report .rel-section,
+  .fat-report .fat-block,
+  .stk-report .stk-block { page-break-inside: auto; }
+  .rel-group, .fat-group { page-break-inside: auto; }
+  .rel-table thead, .fat-table thead, .stk-table thead { display: table-header-group; }
+  .rel-table tr, .fat-table tr, .stk-table tr { page-break-inside: avoid; }
+}
