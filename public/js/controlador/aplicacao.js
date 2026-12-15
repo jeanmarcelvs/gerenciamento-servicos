@@ -409,7 +409,15 @@
   /* O módulo de Estoque (iframe) avisa quando exclui um lançamento. */
   window.addEventListener('message', evento => {
     const dados = evento && evento.data;
-    if (!dados || dados.tipo !== 'estoque-atualizado' || evento.source === window) return;
+    if (!dados || evento.source === window) return;
+    /* O módulo de Estoque pede o modal seguro de reset da janela principal. */
+    if (dados.tipo === 'abrir-reset-estoque') {
+      if (M.Controlador && typeof M.Controlador.abrirModalResetEstoque === 'function') {
+        M.Controlador.abrirModalResetEstoque();
+      }
+      return;
+    }
+    if (dados.tipo !== 'estoque-atualizado') return;
     try {
       if (M.EstoqueIntegracao) M.EstoqueIntegracao.limparCache();
       if (M.Visao) M.Visao.renderizarTudo();

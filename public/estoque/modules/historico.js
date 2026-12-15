@@ -133,29 +133,105 @@ function limparAjustesFiltrados() {
     } catch (_) {}
 }
 
-function limparHistoricoCompleto() {
+/* ============================================================
+ * RESET SEGURO DO ESTOQUE (D1 + navegador)
+ * ------------------------------------------------------------
+ * Apaga movimentações e camadas de custo e zera o saldo de todos
+ * os materiais. Cadastros, clientes, Kanban/Gantt e observações
+ * permanecem. A senha é conferida no servidor (rota
+ * /api/estoque/reset-movimentacoes); o navegador só é limpo
+ * depois que o D1 confirma.
+ * ============================================================ */
+function solicitarResetEstoque() {
+    /* Dentro do Quadro de Obras, usa o modal seguro da janela principal. */
+    if (window.parent && window.parent !== window) {
+        try {
+            window.parent.postMessage({ tipo: 'abrir-reset-estoque' }, '*');
+            Util.toast('Confirme o reset na janela principal do Quadro de Obras.', 'aviso');
+            return;
+        } catch (_) {}
+    }
+    resetarEstoqueCompleto();
+}
+
+function aplicarResetLocalEstoque(justificativa, movimentosAntes) {
+    const db = EstoqueDB.carregar();
+    db.movimentacoes = [];
+    db.camadasCusto = [];
+    if (!Array.isArray(db.exclusoes)) db.exclusoes = [];
+    db.exclusoes.push({
+        id: 'exc_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+        data: new Date().toISOString(),
+        movimento: null,
+        justificativa: `RESET GERAL (${movimentosAntes} lançamento(s), D1 + navegador): ${justificativa}`,
+        usuario: ''
+    });
+    (db.materiais || []).forEach(m => {
+        m.qtdEstoque = 0;
+        m.cicloCusto = 1;
+        m.cicloFechadoEm = '';
+        m.custoMedioEm = '';
+    });
+    if (!EstoqueDB.salvar(db)) return false;
+    if (window.Sincronizacao) {
+        if (typeof window.Sincronizacao.descartarPendenciasEstoque === 'function') {
+            window.Sincronizacao.descartarPendenciasEstoque(['movimentacoes', 'camadasCusto', 'materiais']);
+        }
+        if (typeof window.Sincronizacao.marcarEstoqueSincronizado === 'function') {
+            window.Sincronizacao.marcarEstoqueSincronizado(db, ['movimentacoes', 'camadasCusto']);
+        }
+    }
+    return true;
+}
+
+async function resetarEstoqueCompleto() {
     const total = EstoqueDB.carregar().movimentacoes.length;
-    if (!total) { Util.toast('O histórico já está vazio.', 'aviso'); return; }
-    if (!Util.confirmarExclusao(`as ${total} movimentações do histórico`, 'Os saldos do estoque NÃO são alterados. Recomenda-se baixar um backup antes.\n\nOs lançamentos vinculados a atividades/instalações do Quadro de Obras também serão removidos do histórico dessas atividades.')) return;
+    if (!Util.confirmarExclusao(
+        `todas as ${total} movimentações e o saldo de todos os materiais`,
+        'O D1 e este navegador serão limpos. Cadastros, clientes, status, observações e Kanban/Gantt são preservados.\n\nEsta ação não pode ser desfeita.'
+    )) return;
 
-    const senha = prompt('Senha de autorização para apagar todo o histórico:');
-    if (senha === null) return;
-    const justificativa = prompt('Justificativa obrigatória para a limpeza total:');
-    if (justificativa === null) return;
-
-    if (!EstoqueDB.limparHistorico(senha, justificativa)) {
-        Util.toast('Não foi possível apagar: senha inválida ou justificativa muito curta.', 'erro');
+    const frase = prompt('Digite exatamente a frase de confirmação: ZERAR ESTOQUE');
+    if (frase === null) return;
+    if (String(frase).trim().toUpperCase() !== 'ZERAR ESTOQUE') {
+        Util.toast('Frase de confirmação incorreta. Nada foi alterado.', 'erro');
         return;
     }
-    Util.toast('Histórico apagado. A limpeza foi registrada na auditoria.');
-    renderizarHistorico();
+    const justificativa = prompt('Justificativa obrigatória (mínimo 10 caracteres):');
+    if (justificativa === null) return;
+    if (String(justificativa).trim().length < 10) {
+        Util.toast('Justificativa muito curta. Nada foi alterado.', 'erro');
+        return;
+    }
+    const senha = prompt('Senha de autorização:');
+    if (senha === null || !senha) return;
+
     try {
+        const resposta = await fetch('/api/estoque/reset-movimentacoes', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+            body: JSON.stringify({ senha, confirmacao: frase, justificativa: justificativa.trim() })
+        });
+        const corpo = await resposta.json().catch(() => ({}));
+        if (!resposta.ok) {
+            Util.toast(corpo.erro || `Falha no reset (HTTP ${resposta.status}). Nada foi alterado.`, 'erro');
+            return;
+        }
+        if (!aplicarResetLocalEstoque(justificativa.trim(), total)) {
+            Util.toast('O D1 foi limpo, mas a gravação local falhou. Recarregue a página.', 'erro');
+            return;
+        }
+        Util.toast(`Reset concluído: ${resposta.movimentacoesRemovidas || 0} movimentação(ões) apagada(s) e saldos zerados no D1 e neste navegador.`);
+        renderizarHistorico();
+        try { AppRouter.atualizarContadorCotacao(); } catch (_) {}
+        try { AppRouter.atualizarAtual(); } catch (_) {}
         if (window.parent && window.parent !== window) {
             window.parent.postMessage({ tipo: 'estoque-atualizado', origem: 'estoque' }, '*');
         }
-    } catch (_) {}
+    } catch (erro) {
+        Util.toast('Não foi possível conectar à API. Nada foi alterado. ' + (erro && erro.message ? erro.message : ''), 'erro');
+    }
 }
-
 
 /* ============================================================
  * EXCLUSÃO AUDITADA DE LANÇAMENTOS DE TESTE (AJUSTE / CADASTRO)

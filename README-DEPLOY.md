@@ -378,6 +378,8 @@ Base: `/api`. Todas as respostas são JSON; erros vêm como `{ "erro": "mensagem
 | GET/PUT/DELETE | `/api/estoque/unidades/:sigla` | Unidade por sigla |
 | GET/POST | `/api/estoque/categorias` | Lista/cria categorias |
 | GET/PUT/DELETE | `/api/estoque/categorias/:nome` | Categoria por nome |
+| GET | `/api/estoque/reset-movimentacoes` | Prévia do reset (quantos registros serão apagados) |
+| POST | `/api/estoque/reset-movimentacoes` | **Reset seguro**: apaga movimentações/camadas e zera saldos (senha + frase + justificativa) |
 | POST | `/api/importar` | Importa `{clientes, estoque}` exportado do navegador |
 
 Códigos de status usados: `200`, `201`, `204`, `400`, `401` (se token ativado),
@@ -394,6 +396,21 @@ curl -X POST http://localhost:8787/api/estoque/movimentacoes \
   -H "Content-Type: application/json" \
   -d '{"materialId":1,"tipo":"ENTRADA","qtd":5,"obs":"Compra"}'
 ```
+
+### 11.1 Reset de movimentações de estoque
+
+A rota `POST /api/estoque/reset-movimentacoes` zera **somente** o estoque: apaga
+`estoque_movimentacoes` (entradas, saídas, ajustes, acertos e as movimentações vinculadas
+a clientes/atividades), apaga `estoque_camadas_custo` e coloca `qtd_estoque = 0` em todos
+os materiais. Cadastros, clientes, tarefas, status, observações, Kanban/Gantt e posições
+não são tocados.
+
+Exige três confirmações: frase `ZERAR ESTOQUE`, justificativa com 10+ caracteres e a senha
+`18192320`, conferida no servidor. Cada execução fica em `estoque_reset_auditoria`.
+
+Na tela: **Estoque → Relatório de movimentações → Zerar movimentações**.
+
+Detalhes e comandos: [`docs/RESET-ESTOQUE.md`](docs/RESET-ESTOQUE.md).
 
 ---
 
@@ -462,6 +479,10 @@ Antes de usar em produção com dados reais, escolha uma das opções:
    Para desenvolvimento local, copie `.dev.vars.example` para `.dev.vars` e preencha
    `API_TOKEN`. O arquivo `.dev.vars` está no `.gitignore`.
 3. **Cloudflare Tunnel / domínio privado** se o app for só para uso interno.
+
+4. **Reset de estoque**: a rota exige frase de confirmação, justificativa e a senha
+   `18192320` (conferida no Worker). Para trocar, edite `SENHA_RESET` em
+   `src/api/reset-estoque.js` e rode `npm run deploy`.
 
 Não suba `.dev.vars`, tokens ou `backup_d1.json` para o Git — já estão no `.gitignore`.
 

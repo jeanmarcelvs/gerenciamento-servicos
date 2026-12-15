@@ -97,6 +97,19 @@ garantirColuna('estoque_movimentacoes', 'reclassificado_em', "TEXT NOT NULL DEFA
 garantirColuna('estoque_movimentacoes', 'reclassificado_motivo', "TEXT NOT NULL DEFAULT ''");
 garantirColuna('estoque_precos_fornecedor', 'quantidade', 'REAL NOT NULL DEFAULT 0');
 
+/* Reset seguro de movimentações (migration 0004). */
+garantirTabela('estoque_reset_auditoria', `
+CREATE TABLE IF NOT EXISTS estoque_reset_auditoria (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  em TEXT NOT NULL DEFAULT (datetime('now')),
+  justificativa TEXT NOT NULL DEFAULT '',
+  movimentacoes_removidas INTEGER NOT NULL DEFAULT 0,
+  camadas_removidas INTEGER NOT NULL DEFAULT 0,
+  materiais_zerados INTEGER NOT NULL DEFAULT 0,
+  origem TEXT NOT NULL DEFAULT 'api',
+  detalhes_json TEXT NOT NULL DEFAULT '{}'
+);`);
+
 const indices = [
   'CREATE INDEX IF NOT EXISTS idx_camadas_material ON estoque_camadas_custo (material_id, ciclo);',
   'CREATE INDEX IF NOT EXISTS idx_camadas_data ON estoque_camadas_custo (data);',
@@ -124,7 +137,7 @@ for (const sql of indices) {
 }
 
 if (!dryRun) {
-  wrangler(['--command', "INSERT INTO meta (chave, valor) VALUES ('schema.estoque','1.7.0') ON CONFLICT (chave) DO UPDATE SET valor = excluded.valor; INSERT INTO meta (chave, valor) VALUES ('schema.camadasCusto','1') ON CONFLICT (chave) DO NOTHING;"]);
+  wrangler(['--command', "INSERT INTO meta (chave, valor) VALUES ('schema.estoque','1.8.0') ON CONFLICT (chave) DO UPDATE SET valor = excluded.valor; INSERT INTO meta (chave, valor) VALUES ('schema.camadasCusto','1') ON CONFLICT (chave) DO NOTHING; "]);
 }
 console.log(dryRun
   ? 'Dry-run concluído. Nenhuma alteração foi feita.'

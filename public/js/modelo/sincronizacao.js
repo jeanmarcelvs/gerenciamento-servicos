@@ -365,6 +365,54 @@
     return snapshot;
   }
 
+  /** Marca o estoque local como já sincronizado (usado após o reset no D1).
+   *  Mantém o snapshot de clientes/tarefas intacto. */
+  function marcarEstoqueSincronizado(estoque, colecoes) {
+    if (!ativo()) return null;
+    const base = estoque && typeof estoque === 'object' ? estoque : lerCacheEstoque();
+    const snapshot = lerSnapshot() || montarSnapshot(lerCacheClientes(), null);
+    const novo = montarSnapshot([], base || {}).estoque;
+    const alvo = Array.isArray(colecoes) && colecoes.length ? colecoes : Object.keys(novo);
+    snapshot.estoque = snapshot.estoque || {};
+    alvo.forEach(function (chave) {
+      if (novo[chave] !== undefined) snapshot.estoque[chave] = novo[chave];
+    });
+    gravarSnapshot(snapshot);
+    emitirStatus();
+    return snapshot;
+  }
+
+  /** Remove da fila operações de estoque das coleções indicadas.
+   *  Usado depois do reset para que lançamentos antigos pendentes não
+   *  voltem para o D1. */
+  function descartarPendenciasEstoque(colecoes) {
+    const alvo = new Set(Array.isArray(colecoes) ? colecoes : []);
+    if (!alvo.size) return 0;
+    const fila = lerFila();
+    const restante = fila.filter(function (op) {
+      if (op.tipo === 'estoque.material.delete') return !alvo.has('materiais');
+      if (op.tipo === 'estoque.fornecedor.delete') return true;
+      if (op.tipo !== 'estoque.importar') return true;
+      const dados = (op.payload && op.payload.estoque) || {};
+      /* Materiais: só descarta se a operação carrega saldo antigo (> 0).
+         Operações apenas de catálogo continuam válidas. */
+      if (alvo.has('materiais') && Array.isArray(dados.materiais) &&
+          dados.materiais.some(function (m) { return Number(m && m.qtdEstoque) > 0; })) {
+        return false;
+      }
+      return !Object.keys(dados).some(function (chave) {
+        return chave !== 'materiais' && alvo.has(chave);
+      });
+    });
+    const removidas = fila.length - restante.length;
+    if (removidas) {
+      gravarFila(restante);
+      estado.pendentes = restante.length;
+      emitirStatus();
+    }
+    return removidas;
+  }
+
   /** Mapa de clientes já com as operações pendentes aplicadas (coalescência). */
   function clientesEfetivos(base, fila) {
     const mapa = Object.assign(Object.create(null), base || {});
@@ -1102,6 +1150,8 @@
     suspenso: suspenso,
     bootstrap: bootstrap,
     marcarBaseSincronizada: marcarBaseSincronizada,
+    marcarEstoqueSincronizado: marcarEstoqueSincronizado,
+    descartarPendenciasEstoque: descartarPendenciasEstoque,
     agendarClientes: agendarClientes,
     agendarEstoque: agendarEstoque,
     processarFila: processarFila,

@@ -27,6 +27,7 @@ import {
   carregarEstoque
 } from './api/estoque.js';
 import { importar } from './api/importar.js';
+import { previaResetMovimentacoes, resetarMovimentacoes } from './api/reset-estoque.js';
 
 const APP_NOME = 'gerenciamento-servicos';
 
@@ -169,6 +170,17 @@ async function rotearApi(request, env, url) {
       if (req.method === 'DELETE') return removerMaterial(req, env, chave);
       if (req.method === 'OPTIONS') return obterMaterial(req, env, chave);
       return respostaErro(405, 'Métodos aceitos: GET, PUT, DELETE.');
+    }
+
+    /* Reset seguro das movimentações (senha + frase + justificativa). */
+    if (area === 'reset-movimentacoes') {
+      if (!chave) {
+        if (req.method === 'GET') return previaResetMovimentacoes(req, env);
+        if (req.method === 'POST') return resetarMovimentacoes(req, env);
+        if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { Allow: 'GET, POST' } });
+        return respostaErro(405, 'Métodos aceitos: GET, POST.');
+      }
+      return respostaErro(404, 'Rota de reset não encontrada.');
     }
 
     if (area === 'camadas') {

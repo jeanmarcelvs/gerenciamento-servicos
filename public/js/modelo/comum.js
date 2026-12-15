@@ -9,7 +9,7 @@
 /* ---------------- Constantes: persistência, domínio e parâmetros ---------------- */
 const Constantes = {
   /* Versão desta build — aparece no console ao abrir a aplicação. */
-  VERSAO_DA_APP: '3.13.0',
+  VERSAO_DA_APP: '3.14.0',
     /* ---- Persistência (nunca renomear sem migração) ---- */
     CHAVE_PRINCIPAL: 'simple_electric_tasks_v3',
     CHAVES_ANTIGAS: ['simple_electric_tasks_v2', 'simple_electric_tasks'],

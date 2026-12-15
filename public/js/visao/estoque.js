@@ -963,6 +963,7 @@ Object.assign(Visao, (() => {
           <button type="button" onclick="exportarRelatorioEstoqueCSV()" class="stock-text-btn"><i class="fa-solid fa-file-csv"></i> CSV</button>
           <button type="button" onclick="imprimirRelatorioEstoque()" class="stock-text-btn"><i class="fa-solid fa-print"></i> Imprimir</button>
           <button type="button" onclick="abrirModalLimpezaAjustesEstoque()" class="stock-text-btn stock-text-danger"><i class="fa-solid fa-eraser"></i> Limpar ajustes</button>
+          <button type="button" onclick="abrirModalResetEstoque()" class="stock-text-btn stock-text-danger" title="Zera o saldo e apaga todas as movimentações de estoque (D1 + navegador). Exige senha."><i class="fa-solid fa-rotate-left"></i> Zerar movimentações</button>
         </div>
       </div>
 
@@ -1237,6 +1238,55 @@ Object.assign(Visao, (() => {
           <div class="flex items-center gap-2">
             <button type="button" onclick="fecharModalLimpezaAjustesEstoque()" class="bg-zinc-100 hover:bg-zinc-200 text-zinc-700 text-sm font-semibold px-4 py-2 rounded-lg">Cancelar</button>
             <button type="button" onclick="confirmarLimpezaAjustesEstoque()" class="bg-rose-700 hover:bg-rose-800 text-white text-sm font-bold px-5 py-2 rounded-lg shadow-sm">Excluir ajustes</button>
+          </div>
+        </div>
+      </div>
+    </div>`
+  });
+
+  Visao.templates.push({
+    alvo: '#modals-root',
+    modo: 'beforeend',
+    id: 'modal-reset-estoque',
+    html: `
+    <div id="modal-reset-stock" class="fixed inset-0 z-50 bg-zinc-900/40 backdrop-blur-sm flex items-center justify-center p-4 hidden no-print">
+      <div class="bg-white rounded-xl max-w-xl w-full p-6 shadow-xl border border-zinc-200 space-y-4 max-h-[92vh] overflow-y-auto">
+        <div class="flex items-start justify-between border-b border-zinc-200 pb-3 gap-3">
+          <div>
+            <h3 class="font-bold text-base text-zinc-900 flex items-center"><i class="fa-solid fa-triangle-exclamation text-rose-600 mr-2"></i> Zerar movimentações de estoque</h3>
+            <p class="text-xs text-zinc-500 mt-1">Apaga o histórico e zera o saldo de todos os materiais. Cadastros, clientes, status, observações e Kanban/Gantt são preservados.</p>
+          </div>
+          <button type="button" onclick="fecharModalResetEstoque()" class="text-zinc-400 hover:text-zinc-700 p-1"><i class="fa-solid fa-xmark text-lg"></i></button>
+        </div>
+
+        <div id="reset-stock-summary" class="text-sm bg-zinc-50 border border-zinc-200 rounded-lg p-3 space-y-1"></div>
+
+        <div class="text-[11px] leading-relaxed text-zinc-600 bg-amber-50 border border-amber-200 rounded-lg p-3">
+          <strong class="text-amber-900">O que será apagado:</strong> entradas, saídas, ajustes, acertos, cadastros e exclusões — inclusive as movimentações vinculadas a clientes e atividades — e as camadas de custo. O saldo de todos os materiais vai para zero.<br>
+          <strong class="text-amber-900">O que permanece:</strong> cadastro de clientes, tarefas, históricos, observações, status e posições no Kanban/Gantt/listas; cadastro de materiais, preços, fornecedores, categorias, unidades e cotação.
+        </div>
+
+        <div>
+          <label class="block text-[11px] font-bold text-zinc-600 uppercase mb-1">1. Frase de confirmação (obrigatória)</label>
+          <input type="text" id="reset-stock-phrase" autocomplete="off" spellcheck="false" placeholder="Digite: ZERAR ESTOQUE" class="w-full text-sm border border-zinc-300 rounded-lg px-3 py-2 bg-white font-mono uppercase">
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold text-zinc-600 uppercase mb-1">2. Justificativa (obrigatória, mínimo 10 caracteres)</label>
+          <input type="text" id="reset-stock-justification" maxlength="500" autocomplete="off" placeholder="Ex.: reinício do controle após inventário geral" class="w-full text-sm border border-zinc-300 rounded-lg px-3 py-2 bg-white">
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold text-zinc-600 uppercase mb-1">3. Senha de autorização</label>
+          <input type="password" id="reset-stock-password" autocomplete="off" placeholder="Senha para zerar o estoque" class="w-full text-sm border border-zinc-300 rounded-lg px-3 py-2 bg-white">
+          <p class="text-[11px] text-zinc-500 mt-1">A senha é conferida no servidor e precisa ser exatamente a senha de autorização do estoque.</p>
+        </div>
+
+        <p id="reset-stock-error" class="hidden text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2"></p>
+
+        <div class="flex flex-wrap justify-between items-center gap-3 pt-3 border-t border-zinc-200">
+          <p class="text-[11px] text-zinc-500"><i class="fa-solid fa-database text-zinc-400 mr-1"></i> O D1 é limpo primeiro; se o servidor recusar, nada muda aqui.</p>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="fecharModalResetEstoque()" class="bg-zinc-100 hover:bg-zinc-200 text-zinc-700 text-sm font-semibold px-4 py-2 rounded-lg">Cancelar</button>
+            <button type="button" id="reset-stock-confirm" onclick="confirmarResetEstoque()" class="bg-rose-700 hover:bg-rose-800 text-white text-sm font-bold px-5 py-2 rounded-lg shadow-sm">Zerar movimentações</button>
           </div>
         </div>
       </div>
