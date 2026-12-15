@@ -1,7 +1,7 @@
-# Atualização v3.15.0 — reset de estoque + clareza de uso
+# Atualização v3.15.1 — reset de estoque + clareza de uso
 
-Este pacote é uma **versão nova** do sistema (v3.15.0). O selo de versão aparece no
-cabeçalho, ao lado do título: **v3.15.0**. Se ainda aparecer v3.13.0/v3.14.0, o
+Este pacote é uma **versão nova** do sistema (v3.15.1). O selo de versão aparece no
+cabeçalho, ao lado do título: **v3.15.1**. Se ainda aparecer v3.13.0/v3.14.0, o
 navegador está com o pacote antigo.
 
 ## 1. Contador do card (“Movimentar estoque (18)”)
@@ -37,14 +37,20 @@ para limpar o D1 que ainda tem os lançamentos antigos.
 ```bash
 npm install
 npm run db:migrate:remote   # aplica a migration 0004 (auditoria do reset)
-npm run deploy              # publica Worker + front-end v3.15.0
+npm run deploy              # publica Worker + front-end v3.15.1
 ```
 
-Depois de publicar, abra o sistema e confirme **v3.15.0** no cabeçalho. Se o
+Depois de publicar, abra o sistema e confirme **v3.15.1** no cabeçalho. Se o
 navegador insistir na versão antiga, force a atualização com Ctrl+F5 (ou
 Cmd+Shift+R).
 
-## 4. Reset seguro (continua igual)
+## 4. Cadastros de produtos preservados
+
+- O reset **não apaga nem altera cadastros de produtos/materiais**: descrição, preço unitário, estoque mínimo, categoria, unidade e conversões continuam iguais. Só o saldo (`qtd_estoque`) vai para zero.
+- Produtos recém-cadastrados que ainda estavam na fila de sincronização não são descartados: a fila mantém o cadastro e zera apenas o saldo antes de enviar ao D1.
+- A prévia do reset mostra “Produtos/materiais cadastrados (preservados)”.
+
+## 5. Reset seguro (continua igual)
 
 - Tela: **Mov. estoque → Relatório de movimentações → Zerar movimentações**
   (ou módulo Estoque → Histórico → “Zerar estoque (senha)”).

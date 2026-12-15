@@ -167,6 +167,7 @@ export function resetarMovimentacoes(request, env) {
       camadasRemovidas: totalCamadas,
       materiaisZerados: zerados,
       materiaisPreservados: totalMateriais,
+      produtosPreservados: totalMateriais,
       justificativa
     });
   });

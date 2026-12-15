@@ -382,35 +382,81 @@
     return snapshot;
   }
 
-  /** Remove da fila operações de estoque das coleções indicadas.
-   *  Usado depois do reset para que lançamentos antigos pendentes não
-   *  voltem para o D1. */
+  /** Ajusta a fila de estoque depois do reset.
+   *  • Remove operações das coleções indicadas (movimentações/camadas).
+   *  • Em operações que carregam materiais, mantém o CADASTRO do produto
+   *    (descrição, preço, categoria, unidade...) e zera apenas o saldo
+   *    (qtdEstoque/ciclo de custo), para que nenhum saldo antigo volte ao D1
+   *    sem apagar produtos que ainda não tinham sido sincronizados.
+   *  • Não mexe em exclusões de cadastro nem em fornecedores. */
   function descartarPendenciasEstoque(colecoes) {
     const alvo = new Set(Array.isArray(colecoes) ? colecoes : []);
     if (!alvo.size) return 0;
     const fila = lerFila();
-    const restante = fila.filter(function (op) {
-      if (op.tipo === 'estoque.material.delete') return !alvo.has('materiais');
-      if (op.tipo === 'estoque.fornecedor.delete') return true;
-      if (op.tipo !== 'estoque.importar') return true;
-      const dados = (op.payload && op.payload.estoque) || {};
-      /* Materiais: só descarta se a operação carrega saldo antigo (> 0).
-         Operações apenas de catálogo continuam válidas. */
-      if (alvo.has('materiais') && Array.isArray(dados.materiais) &&
-          dados.materiais.some(function (m) { return Number(m && m.qtdEstoque) > 0; })) {
-        return false;
+    let alteradas = 0;
+    const restante = [];
+    fila.forEach(function (op) {
+      if (op.tipo === 'estoque.material.delete' || op.tipo === 'estoque.fornecedor.delete') {
+        restante.push(op);
+        return;
       }
-      return !Object.keys(dados).some(function (chave) {
-        return chave !== 'materiais' && alvo.has(chave);
+      if (op.tipo !== 'estoque.importar') {
+        restante.push(op);
+        return;
+      }
+      const dados = (op.payload && op.payload.estoque) || {};
+      const novoDados = {};
+      let mudou = false;
+      Object.keys(dados).forEach(function (chave) {
+        if (chave === 'materiais' && alvo.has('materiais') && Array.isArray(dados.materiais)) {
+          novoDados.materiais = dados.materiais.map(function (m) {
+            if (!m || typeof m !== 'object') return m;
+            const copia = Object.assign({}, m);
+            copia.qtdEstoque = 0;
+            copia.cicloCusto = 1;
+            copia.cicloFechadoEm = '';
+            copia.custoMedioEm = '';
+            if (Number(m.qtdEstoque) !== 0 || Number(m.cicloCusto || 1) !== 1 || m.cicloFechadoEm || m.custoMedioEm) {
+              mudou = true;
+            }
+            return copia;
+          });
+          return;
+        }
+        if (alvo.has(chave)) {
+          mudou = true;
+          return; // descarta movimentações/camadas antigas
+        }
+        novoDados[chave] = dados[chave];
       });
+
+      const temConteudo = Object.keys(novoDados).some(function (chave) {
+        const valor = novoDados[chave];
+        return Array.isArray(valor) ? valor.length > 0 : !!valor;
+      });
+      if (!temConteudo) {
+        alteradas += 1;
+        return;
+      }
+      if (mudou) {
+        const copiaOp = Object.assign({}, op, {
+          payload: Object.assign({}, op.payload, { estoque: novoDados }),
+          tentativas: 0,
+          atualizadaEm: agoraISO()
+        });
+        restante.push(copiaOp);
+        alteradas += 1;
+      } else {
+        restante.push(op);
+      }
     });
-    const removidas = fila.length - restante.length;
-    if (removidas) {
+
+    if (alteradas) {
       gravarFila(restante);
       estado.pendentes = restante.length;
       emitirStatus();
     }
-    return removidas;
+    return alteradas;
   }
 
   /** Mapa de clientes já com as operações pendentes aplicadas (coalescência). */

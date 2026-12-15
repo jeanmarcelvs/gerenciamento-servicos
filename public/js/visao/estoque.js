@@ -1264,7 +1264,7 @@ Object.assign(Visao, (() => {
 
         <div class="text-[11px] leading-relaxed text-zinc-600 bg-amber-50 border border-amber-200 rounded-lg p-3">
           <strong class="text-amber-900">O que será apagado:</strong> entradas, saídas, ajustes, acertos, cadastros e exclusões — inclusive as movimentações vinculadas a clientes e atividades — e as camadas de custo. O saldo de todos os materiais vai para zero.<br>
-          <strong class="text-amber-900">O que permanece:</strong> cadastro de clientes, tarefas, históricos, observações, status e posições no Kanban/Gantt/listas; cadastro de materiais, preços, fornecedores, categorias, unidades e cotação.
+          <strong class="text-amber-900">O que permanece:</strong> cadastro de clientes, tarefas, históricos, observações, status e posições no Kanban/Gantt/listas; <strong>cadastro de todos os produtos/materiais</strong> (descrição, preço, estoque mínimo, categoria, unidade), fornecedores, categorias, unidades e cotação.
         </div>
 
         <div>

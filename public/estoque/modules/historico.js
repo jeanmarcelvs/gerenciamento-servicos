@@ -191,7 +191,7 @@ async function resetarEstoqueCompleto() {
     const total = EstoqueDB.carregar().movimentacoes.length;
     if (!Util.confirmarExclusao(
         `todas as ${total} movimentações e o saldo de todos os materiais`,
-        'O D1 e este navegador serão limpos. Cadastros, clientes, status, observações e Kanban/Gantt são preservados.\n\nEsta ação não pode ser desfeita.'
+        'O D1 e este navegador serão limpos. Cadastros de produtos/materiais, clientes, status, observações e Kanban/Gantt são preservados.\n\nEsta ação não pode ser desfeita.'
     )) return;
 
     const frase = prompt('Digite exatamente a frase de confirmação: ZERAR ESTOQUE');

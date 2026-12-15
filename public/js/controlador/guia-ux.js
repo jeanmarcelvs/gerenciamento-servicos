@@ -27,7 +27,7 @@
     try {
       if (typeof Constantes !== 'undefined' && Constantes.VERSAO_DA_APP) return Constantes.VERSAO_DA_APP;
     } catch (_) {}
-    return '3.15.0';
+    return '3.15.1';
   }
 
   function lerDispensado() {

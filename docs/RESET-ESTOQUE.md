@@ -15,9 +15,9 @@ de custo e coloca o saldo de todos os materiais em zero — no D1 e no navegador
 
 - clientes, tarefas, históricos, observações, status, datas e **posições no Kanban**,
   Gantt e listas;
-- cadastro de materiais (descrição, preço unitário, estoque mínimo, categoria, unidade,
-  conversões), fornecedores, preços de fornecedor, códigos de fornecedor, categorias,
-  unidades e rascunho de cotação;
+- cadastro de todos os produtos/materiais (descrição, preço unitário, estoque mínimo,
+  categoria, unidade, conversões), fornecedores, preços de fornecedor, códigos de
+  fornecedor, categorias, unidades e rascunho de cotação;
 - toda a auditoria do próprio reset (`estoque_reset_auditoria`).
 
 ## Como usar na tela

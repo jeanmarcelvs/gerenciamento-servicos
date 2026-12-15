@@ -73,8 +73,8 @@ Object.assign(Controlador, (() => {
         resumo.innerHTML = `
           <div class="flex items-center justify-between gap-2"><span class="text-zinc-600">Movimentações no D1</span><strong class="font-mono text-zinc-900">${Number(previa.movimentacoes || 0).toLocaleString('pt-BR')}</strong></div>
           <div class="flex items-center justify-between gap-2"><span class="text-zinc-600">Camadas de custo</span><strong class="font-mono text-zinc-900">${Number(previa.camadas || 0).toLocaleString('pt-BR')}</strong></div>
-          <div class="flex items-center justify-between gap-2"><span class="text-zinc-600">Materiais cadastrados (preservados)</span><strong class="font-mono text-zinc-900">${Number(previa.materiais || 0).toLocaleString('pt-BR')}</strong></div>
-          <div class="flex items-center justify-between gap-2"><span class="text-zinc-600">Materiais com saldo (serão zerados)</span><strong class="font-mono text-rose-700">${Number(previa.materiaisComSaldo || 0).toLocaleString('pt-BR')}</strong></div>
+          <div class="flex items-center justify-between gap-2"><span class="text-zinc-600">Produtos/materiais cadastrados (preservados)</span><strong class="font-mono text-zinc-900">${Number(previa.materiais || 0).toLocaleString('pt-BR')}</strong></div>
+          <div class="flex items-center justify-between gap-2"><span class="text-zinc-600">Produtos com saldo (saldo zerado, cadastro mantido)</span><strong class="font-mono text-rose-700">${Number(previa.materiaisComSaldo || 0).toLocaleString('pt-BR')}</strong></div>
           ${previa.ultimoReset ? `<p class="text-[11px] text-zinc-500 pt-1">Último reset: ${String(previa.ultimoReset.em || '').slice(0, 16).replace('T', ' ')} — ${previa.ultimoReset.justificativa || ''}</p>` : ''}`;
       }
     } catch (erro) {
@@ -169,7 +169,7 @@ Object.assign(Controlador, (() => {
       '• todas as movimentações (entradas, saídas, ajustes, acertos e as vinculadas a clientes);\n' +
       '• as camadas de custo;\n' +
       '• o saldo de todos os materiais será zerado.\n\n' +
-      'Cadastros, clientes, status, observações, Kanban/Gantt e posições NÃO serão alterados.\n\n' +
+      'Cadastros de produtos/materiais, clientes, status, observações, Kanban/Gantt e posições NÃO serão alterados.\n\n' +
       'Esta ação não pode ser desfeita. Continuar?'
     );
     if (!confirmar) return;
@@ -216,8 +216,8 @@ Object.assign(Controlador, (() => {
       if (typeof Visao.exibirAviso === 'function') {
         Visao.exibirAviso(
           `Reset concluído: ${Number(resposta.movimentacoesRemovidas || 0)} movimentação(ões) apagada(s), ` +
-          `${Number(resposta.materiaisZerados || 0)} material(is) zerado(s) no D1 e neste navegador. ` +
-          'Cadastros, clientes e Kanban preservados.'
+          `${Number(resposta.materiaisZerados || 0)} produto(s) com saldo zerado no D1 e neste navegador. ` +
+          'Cadastros de produtos, clientes e Kanban preservados.'
         );
       }
       avisarModuloEstoque();
