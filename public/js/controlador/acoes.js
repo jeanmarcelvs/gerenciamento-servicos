@@ -1021,6 +1021,9 @@ function gerarRelatorioPDFParametrizado() {
   const rotuloStatus = cliente => ROTULOS_STATUS_REL[statusDe(cliente)] || statusDe(cliente);
   const rotuloData = data => (data ? formatarParaDDMMAAAA(data) : '—');
 
+  const ICONE_REL_OK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8.4l3.1 3.1 6.5-7.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const ICONE_REL_PENDENTE = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.2v5.9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="8" cy="12.2" r="1.25" fill="currentColor"/></svg>';
+
   function htmlAtividadesRelatorio(cliente) {
     if (!incluirTarefas) return '<span class="rel-mini">—</span>';
     let tarefas = tarefasDe(cliente).filter(t => t && t.text && String(t.text).trim() !== '');
@@ -1028,15 +1031,17 @@ function gerarRelatorioPDFParametrizado() {
     if (!tarefas.length) return '<span class="rel-mini">—</span>';
     const itens = tarefas
       .map(tarefa => {
-        const concluida = tarefa.status === 'completed';
+        const concluida = tarefa.status === 'completed' || tarefa.kanbanStatus === 'concluida';
+        const urgente = !!(tarefa.isUrgent || cliente.isUrgent);
         const codigo = tarefa.code
           ? `<span class="rel-task-code">${escaparAtributo(tarefa.code)}</span> `
           : '';
         const nota = tarefa.note
           ? ` <span class="rel-mini">— ${escaparAtributo(tarefa.note)}</span>`
           : '';
-        return `<li class="rel-task ${concluida ? 'rel-task-ok' : 'rel-task-pend'}">
-          <span class="rel-task-mark">${concluida ? '✓' : '○'}</span>${codigo}${escaparAtributo(tarefa.text)}${nota}
+        return `<li class="rel-task ${concluida ? 'rel-task-ok' : 'rel-task-pend'}${urgente ? ' rel-task-urgent' : ''}">
+          <span class="rel-task-ico ${concluida ? 'rel-task-ico-ok' : 'rel-task-ico-pend'}" title="${concluida ? 'Concluída' : 'Pendente'}">${concluida ? ICONE_REL_OK : ICONE_REL_PENDENTE}</span>
+          <span class="rel-task-txt">${codigo}${escaparAtributo(tarefa.text)}${nota}${urgente ? ' <span class="rel-task-urgent-tag">URGENTE</span>' : ''}</span>
         </li>`;
       })
       .join('');

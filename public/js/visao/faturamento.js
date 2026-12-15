@@ -461,19 +461,26 @@ Object.assign(Visao, (() => {
   }
 
   /* ---------------- HTML do relatório ---------------- */
+  const ICONE_TAREFA_OK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8.4l3.1 3.1 6.5-7.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const ICONE_TAREFA_PENDENTE = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.2v5.9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="8" cy="12.2" r="1.25" fill="currentColor"/></svg>';
+
   function htmlTarefasFaturamento(cliente) {
     const tarefas = Array.isArray(cliente.tasks) ? cliente.tasks : [];
     if (tarefas.length === 0) return '';
     const itens = tarefas
       .filter(t => t && (t.text || '').trim())
       .map(t => {
-        const concluida = t.status === 'completed';
+        const concluida = t.status === 'completed' || t.kanbanStatus === 'concluida';
+        const urgente = !!(t.isUrgent || cliente.isUrgent);
         const data = t.completionDate ? ` — ${formatarParaDDMMAAAA(t.completionDate)}` : '';
-        return `<li class="fat-li ${concluida ? 'fat-li-ok' : 'fat-li-pend'}">${escapar(t.text)} <span class="fat-mini">[${concluida ? 'concluída' : 'pendente'}${data}]</span></li>`;
+        return `<li class="fat-task ${concluida ? 'fat-task-ok' : 'fat-task-pend'}${urgente ? ' fat-task-urgent' : ''}">
+          <span class="fat-task-ico ${concluida ? 'fat-task-ico-ok' : 'fat-task-ico-pend'}" title="${concluida ? 'Concluída' : 'Pendente'}">${concluida ? ICONE_TAREFA_OK : ICONE_TAREFA_PENDENTE}</span>
+          <span class="fat-task-txt">${escapar(t.text)} <span class="fat-mini">[${concluida ? 'concluída' : 'pendente'}${data}]</span>${urgente ? ' <span class="fat-task-urgent-tag">URGENTE</span>' : ''}</span>
+        </li>`;
       })
       .join('');
     if (!itens) return '';
-    return `<div class="fat-sub"><span class="fat-sub-label">Atividades (${tarefas.length})</span><ul class="fat-ul">${itens}</ul></div>`;
+    return `<div class="fat-sub"><span class="fat-sub-label">Atividades (${tarefas.length})</span><ul class="fat-ul fat-tasks">${itens}</ul></div>`;
   }
 
   function htmlObservacoesFaturamento(cliente) {
