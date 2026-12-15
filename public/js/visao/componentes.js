@@ -614,7 +614,7 @@ function htmlAcoesMoveis(tipo, clienteId, tarefaId) {
 }
 
 function htmlBotaoDeDatas(clienteId, tarefaId) {
-  return `<button type="button" onclick="event.stopPropagation();abrirModalEditarDatas('${clienteId}','${tarefaId || ''}')" class="kb-note-btn" title="Alterar datas (retroativo — requer senha)"><i class="fa-regular fa-calendar-days"></i></button>`;
+  return `<button type="button" onclick="event.stopPropagation();abrirModalEditarDatas('${clienteId}','${tarefaId || ''}')" class="kb-note-btn" title="Alterar datas (retroativo)"><i class="fa-regular fa-calendar-days"></i></button>`;
 }
 
 /* Botão de estoque do cartão: mostra quantos lançamentos já existem no contexto. */

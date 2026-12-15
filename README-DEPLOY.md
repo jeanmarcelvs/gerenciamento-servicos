@@ -90,24 +90,34 @@ Abre o navegador pedindo autorização. Aceite e volte ao terminal.
 
 ---
 
-## 5. Criar o banco D1 e colar o `database_id`
+## 5. Banco D1 já configurado
+
+O `wrangler.jsonc` já aponta para o banco D1 existente da conta
+(`database_name: gerenciamento-servicos`, `database_id` preenchido). Não é
+preciso rodar `wrangler d1 create` de novo. Só faça isso se for recriar o banco
+em outra conta e então atualize o `database_id` no `wrangler.jsonc`.
+
+### 5.1 Bucket R2 das fotos (obrigatório antes do deploy)
+
+O binding `FOTOS` do `wrangler.jsonc` exige que o bucket exista **antes** do
+`wrangler deploy`. Se ele não existir, o deploy falha com:
+
+```
+R2 bucket 'gerenciamento-servicos-fotos' not found ... [code: 10085]
+```
+
+Crie uma única vez (a conta precisa ter o R2 habilitado; a Cloudflare pede um
+meio de pagamento cadastrado mesmo dentro da franquia gratuita):
 
 ```bash
-npm run db:create
+npx wrangler r2 bucket create gerenciamento-servicos-fotos
 ```
 
-A saída é parecida com:
+Se o bucket já existir, pule este comando. Para conferir:
 
+```bash
+npx wrangler r2 bucket list
 ```
-✅ Successfully created DB 'gerenciamento-servicos' in region ENAM
-database_id = "12345678-abcd-4321-9876-abcdef123456"
-```
-
-1. Abra `wrangler.jsonc`.
-2. Substitua **`SUBSTITUIR_PELO_ID_DO_D1`** pelo valor de `database_id` (mantenha as aspas).
-3. Salve o arquivo.
-
-Sem esse passo o `wrangler deploy` falha com erro de banco não encontrado.
 
 ---
 
@@ -343,7 +353,7 @@ conferência e use “Baixar D1 para o cache”.
 - Os dois contextos (Quadro e iframe do Estoque) compartilham a mesma fila no
   `localStorage`. As operações são idempotentes (PUT/upsert e DELETE), então uma
   retomada duplicada não corrompe dados.
-- A API continua pública (seção 13).
+- A API exige login por usuário; gerente tem acesso total e eletricista só acessa o módulo de operação (seção 13).
 
 ---
 
@@ -462,27 +472,25 @@ Detalhes e comandos: [`docs/RESET-ESTOQUE.md`](docs/RESET-ESTOQUE.md).
 
 ---
 
-## 13. Segurança
+## 13. Segurança e perfis
 
-**A API é pública nesta etapa.** Qualquer pessoa com a URL pode ler e gravar dados.
-Antes de usar em produção com dados reais, escolha uma das opções:
+A aplicação agora exige **login por usuário** (sessões Bearer de 7 dias, senha em
+PBKDF2-SHA256). Perfis:
 
-1. **Cloudflare Access** (recomendado): painel Cloudflare → **Zero Trust → Access →
-   Applications** → crie uma aplicação para o domínio do Worker, com política de e-mail
-   (ex.: somente o seu). O login passa a ser exigido para tudo, inclusive `/api/*`.
-2. **Token simples**: já implementado no Worker. Defina o segredo e envie o cabeçalho:
-   ```bash
-   npx wrangler secret put API_TOKEN
-   # depois, em cada chamada:
-   # Authorization: Bearer <token>
-   ```
-   Para desenvolvimento local, copie `.dev.vars.example` para `.dev.vars` e preencha
-   `API_TOKEN`. O arquivo `.dev.vars` está no `.gitignore`.
-3. **Cloudflare Tunnel / domínio privado** se o app for só para uso interno.
+- **gerente**: acesso total (app completo, usuários, aprovações, expediente, fotos,
+  datas retroativas sem senha).
+- **eletricista**: acessa somente o módulo de operação (`/api/operacao/*` e fotos
+  conforme as regras); qualquer outra rota retorna 403 e a interface não exibe os
+  demais módulos.
 
-4. **Reset de estoque**: a rota exige frase de confirmação, justificativa e a senha
-   `18192320` (conferida no Worker). Para trocar, edite `SENHA_RESET` em
-   `src/api/reset-estoque.js` e rode `npm run deploy`.
+O usuário gerente padrão é criado pela migração `0006_usuarios.sql`:
+login `jeanmarcelvs`, senha `18192320`. Troque a senha após o primeiro acesso em
+**Usuários → Editar**. O `API_TOKEN` opcional continua aceito como compatibilidade
+(Bearer) para scripts, mas não é necessário para o app.
+
+**Reset de estoque**: a rota exige frase de confirmação, justificativa e a senha
+`18192320` (conferida no Worker). Para trocar, edite `SENHA_RESET` em
+`src/api/reset-estoque.js` e rode `npm run deploy`.
 
 Não suba `.dev.vars`, tokens ou `backup_d1.json` para o Git — já estão no `.gitignore`.
 
@@ -622,11 +630,11 @@ Dashboard, Histórico, Reposição, Fornecedores, Cadastro e Cotação.
 
 - O dry-run **não** publica nada e **não** valida credenciais da sua conta; ele apenas
   monta o bundle. O primeiro `npm run deploy` real precisa do seu login.
-- O `database_id` do repositório é o marcador `SUBSTITUIR_PELO_ID_DO_D1`; o dry-run
-  aceita esse valor, mas o deploy real exige o id verdadeiro (seção 5).
+- O `database_id` do `wrangler.jsonc` já é o banco D1 real da conta; o deploy real
+  ainda exige `wrangler login` e o bucket R2 criado (seção 5).
 - As listas `exclusoes` e `importacoesNF` do estoque não foram migradas (fora do escopo
   desta etapa) — continuam apenas no `localStorage`.
-- A API não tem autenticação nesta etapa (seção 13).
+- A API usa autenticação por sessão (gerente/eletricista) desde a migração 0006 (seção 13).
 
 ---
 
@@ -691,35 +699,47 @@ Testes locais: `npx wrangler d1 migrations apply gerenciamento-servicos --local`
 
 ---
 
-## 16. Comandos exatos (cola rápida)
+## 16. Comandos exatos (cola rápida — Cloudflare)
+
+No terminal integrado do VS Code, dentro da pasta do projeto:
 
 ```bash
-# 1. dependências e login
+# 1. dependências e login na Cloudflare
 npm install
 npx wrangler login
 
-# 2. banco
-npm run db:create
-#    → copie o database_id para wrangler.jsonc
+# 2. criar o bucket R2 das fotos (uma única vez; pule se já existir)
+npx wrangler r2 bucket create gerenciamento-servicos-fotos
 
-# 3. esquema + catálogo inicial
-npm run db:migrate:local
-npm run db:migrate:remote
+# 3. aplicar as migrações no D1 remoto (0001..0006: estoque, fotos, usuários)
+npx wrangler d1 migrations apply gerenciamento-servicos --remote
 
-# 4. teste local
-npm run dev
-curl http://localhost:8787/api/health
-
-# 5. publicação
-npm run deploy
-
-# 6. migração dos dados do navegador
-#    (console do navegador) cole scripts/exportar_localstorage.js
-node scripts/importar_para_d1.mjs backup_d1.json https://SEU-WORKER.workers.dev
-
-# 7. conferência
-curl https://SEU-WORKER.workers.dev/api/bootstrap
+# 4. publicar o Worker
+npx wrangler deploy
 ```
+
+Atalhos: `npm run cloudflare:setup` (primeira vez, cria bucket + migra + deploy)
+e `npm run deploy:remote` (migra + deploy quando o bucket já existe).
+
+Teste local:
+
+```bash
+npx wrangler d1 migrations apply gerenciamento-servicos --local
+npx wrangler dev
+# abra http://localhost:8787 — login jeanmarcelvs / 18192320
+```
+
+Conferência rápida após o deploy:
+
+```bash
+curl https://SEU-WORKER.workers.dev/api/health
+```
+
+Se precisar migrar dados antigos do navegador: exporte pelo console
+(`scripts/exportar_localstorage.js`) e rode
+`node scripts/importar_para_d1.mjs backup_d1.json https://SEU-WORKER.workers.dev`
+(agora exigindo login: use `API_TOKEN` ou faça a importação pela própria interface
+autenticada quando aplicável).
 
 ---
 

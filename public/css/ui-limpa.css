@@ -2313,6 +2313,10 @@ body.modal-estoque-aberto .fab-novo { display: none !important; }
   .auth-user-chip { width: 100%; justify-content: center; padding: 8px 10px; }
 }
 
+/* Enquanto a sessão não é confirmada, nada da interface do app aparece
+   (evita que o eletricista veja, mesmo por instantes, módulos do gerente). */
+body.auth-pendente > *:not(#auth-login-overlay) { display: none !important; }
+
 /* ---------- Módulo do eletricista ---------- */
 body.modo-operacao {
   background: #f4f4f5;

@@ -417,11 +417,14 @@ function salvarEdicaoDatas() {
       compararMomentos(novos.conclusao.data, novos.conclusao.hora, novos.prazo.data, novos.prazo.hora) > 0) {
     // Não bloqueia: apenas informativo no resumo. O prazo é um alvo, não um fato.
   }
-  // Autorização
-  const senha = elemento('ed-pass').value;
-  if (senha !== SENHA_RETROATIVA) {
-    elemento('ed-pass').value = '';
-    return erro(senha ? 'Senha incorreta. Alteração não autorizada.' : 'Informe a senha de autorização para alterar datas.');
+  // Autorização: gerente logado não precisa informar senha.
+  const gerenteLogado = typeof Auth !== 'undefined' && Auth.ehGerente && Auth.ehGerente();
+  if (!gerenteLogado) {
+    const senha = elemento('ed-pass').value;
+    if (senha !== SENHA_RETROATIVA) {
+      elemento('ed-pass').value = '';
+      return erro(senha ? 'Senha incorreta. Alteração não autorizada.' : 'Informe a senha de autorização para alterar datas.');
+    }
   }
 
   // Aplica
@@ -443,7 +446,9 @@ function salvarEdicaoDatas() {
   });
 
   const fase = obterFaseAtualNotas(contexto);
-  registrarEventoHistorico(entidade, fase, fase, 'datefix', 'Correção retroativa de datas (autorizada por senha)', resumo.join(' | '));
+  registrarEventoHistorico(entidade, fase, fase, 'datefix',
+    gerenteLogado ? 'Correção retroativa de datas (gerente)' : 'Correção retroativa de datas (autorizada por senha)',
+    resumo.join(' | '));
 
   /* Editar a data de uma tarefa de INSTALAÇÃO já concluída propaga na hora para
      a data de conclusão do cadastro (inclusive data retroativa). Fonte única. */

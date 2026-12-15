@@ -36,6 +36,15 @@ const Auth = (() => {
       return bruto ? JSON.parse(bruto) : null;
     } catch (_) { return null; }
   }
+  function usuarioAtual() {
+    const salvo = usuarioSalvo();
+    if (salvo && salvo.perfil) return salvo;
+    return usuarioGerente;
+  }
+  function ehGerente() {
+    const u = usuarioAtual();
+    return !!(u && u.perfil === 'gerente');
+  }
 
   function esc(valor) {
     return String(valor == null ? '' : valor)
@@ -155,6 +164,7 @@ const Auth = (() => {
         if (!r.ok) throw new Error((corpo && corpo.erro) || 'Falha no login.');
         salvarSessao(corpo.token, corpo.usuario);
         overlay.remove();
+        document.body.classList.remove('auth-pendente');
         if (typeof window.__iniciarAppAutenticada === 'function') {
           window.__iniciarAppAutenticada(corpo.usuario);
         } else {
@@ -650,8 +660,10 @@ const Auth = (() => {
     carregarAprovacoes,
     carregarUsuarios,
     editarUsuario,
+    ehGerente,
     excluirUsuario,
     exigirLogin,
+    usuarioAtual,
     fecharModalAprovacoes,
     fecharModalExpediente,
     fecharModalUsuarios,

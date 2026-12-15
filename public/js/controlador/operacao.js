@@ -213,12 +213,16 @@ const Operacao = (() => {
       </div>
       <div class="op-card-acoes">
         ${acao}
-        <button type="button" class="op-btn op-btn-soft" onclick="Operacao.abrirFotos('${esc(t.clienteId)}','${esc(t.id)}','${esc((t.text || '').replace(/'/g, ''))}')"><i class="fa-solid fa-camera"></i> Fotos</button>
+        <button type="button" class="op-btn op-btn-soft" onclick="Operacao.abrirFotos('${esc(t.clienteId)}','${esc(t.id)}')"><i class="fa-solid fa-camera"></i> Fotos</button>
       </div>
     </article>`;
   }
 
   async function iniciar(tarefaId, solicitacaoId, botao) {
+    if (!solicitacaoId) {
+      const ok = confirm('Confirmar que você pegou esta tarefa? A data e hora do início serão registradas automaticamente e não poderão ser alteradas.');
+      if (!ok) return;
+    }
     if (botao) { botao.disabled = true; botao.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Iniciando…'; }
     mostrarMensagem('', '');
     try {
@@ -273,7 +277,8 @@ const Operacao = (() => {
     fotoContexto = { clienteId, tarefaId, fotos: [] };
     const modal = garantirModalFotos();
     const sub = modal.querySelector('#op-fotos-sub');
-    if (sub) sub.textContent = titulo || '';
+    const tarefa = (estado.tarefas || []).find(t => t.id === tarefaId);
+    if (sub) sub.textContent = titulo || (tarefa && tarefa.text) || '';
     const desc = modal.querySelector('#op-fotos-desc');
     if (desc) desc.value = '';
     const status = modal.querySelector('#op-fotos-status');

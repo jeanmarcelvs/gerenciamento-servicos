@@ -454,15 +454,19 @@ function confirmarMotivoMovimentacao() {
   }
 
   // 3) Autorização para registros retroativos
+  // Gerente logado tem permissão total e não precisa informar senha.
   if (retroativo) {
-    const senha = elemento('md-pass').value;
-    if (senha !== SENHA_RETROATIVA) {
-      elemento('md-pass').value = '';
-      return mostrarErroDialogo(
-        senha ? 'Senha incorreta. Registro retroativo não autorizado.' : 'Informe a senha de autorização para registrar uma data retroativa.'
-      );
+    const gerenteLogado = typeof Auth !== 'undefined' && Auth.ehGerente && Auth.ehGerente();
+    if (!gerenteLogado) {
+      const senha = elemento('md-pass').value;
+      if (senha !== SENHA_RETROATIVA) {
+        elemento('md-pass').value = '';
+        return mostrarErroDialogo(
+          senha ? 'Senha incorreta. Registro retroativo não autorizado.' : 'Informe a senha de autorização para registrar uma data retroativa.'
+        );
+      }
     }
-    motivoFinal += ' (registro retroativo autorizado)';
+    motivoFinal += gerenteLogado ? ' (registro retroativo — gerente)' : ' (registro retroativo autorizado)';
   }
 
   const { alvo, tipoEntidade, statusDestino } = mov;

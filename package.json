@@ -1,6 +1,6 @@
 {
   "name": "gerenciamento-servicos-cloudflare",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "Gestão de Obras & Instalações + Estoque — Worker com Static Assets e API D1",
   "type": "module",
@@ -20,6 +20,8 @@
     "db:console": "wrangler d1 execute gerenciamento-servicos --local --command \"SELECT name FROM sqlite_master WHERE type='table' ORDER BY name;\"",
     "db:console:remote": "wrangler d1 execute gerenciamento-servicos --remote --command \"SELECT name FROM sqlite_master WHERE type='table' ORDER BY name;\"",
     "fotos:bucket": "wrangler r2 bucket create gerenciamento-servicos-fotos",
+    "cloudflare:setup": "wrangler r2 bucket create gerenciamento-servicos-fotos && wrangler d1 migrations apply gerenciamento-servicos --remote && wrangler deploy",
+    "deploy:remote": "wrangler d1 migrations apply gerenciamento-servicos --remote && wrangler deploy",
     "fotos:migrate:remote": "wrangler d1 migrations apply gerenciamento-servicos --remote",
     "fotos:migrate:local": "wrangler d1 migrations apply gerenciamento-servicos --local",
     "usuarios:migrate:remote": "wrangler d1 migrations apply gerenciamento-servicos --remote",

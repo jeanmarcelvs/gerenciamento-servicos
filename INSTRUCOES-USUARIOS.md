@@ -30,9 +30,13 @@ No terminal integrado do VS Code, dentro da pasta do projeto:
 ```bash
 npm install
 npx wrangler login
+npx wrangler r2 bucket create gerenciamento-servicos-fotos
 npx wrangler d1 migrations apply gerenciamento-servicos --remote
 npx wrangler deploy
 ```
+
+> O bucket R2 só precisa ser criado uma vez; se já existir, pule o `r2 bucket create`.
+> Sem o bucket, o deploy falha com o código `10085`.
 
 Para testar localmente:
 
@@ -174,7 +178,8 @@ retorna `403`. `/api/bootstrap` retorna `403` para eletricista.
   ou no topo do módulo (eletricista).
 - **Gerente:** app atual (Kanban, **Clientes**, Gantt, Cronograma, Estoque,
   relatórios, faturamento, fotos) + botões **Usuários**, **Aprovações** (com
-  contador de pendências) e **Expediente**.
+  contador de pendências) e **Expediente**. Datas retroativas continuam
+  permitidas e, para o gerente logado, **não exigem senha**.
 - **Eletricista:** vê somente a tela **Operação de Campo** — tarefas disponíveis,
   em execução por ele (com “Iniciada em DD/MM/AAAA HH:MM” somente leitura),
   fotos e suas solicitações. Nenhum menu ou dado de outros módulos é exibido ou

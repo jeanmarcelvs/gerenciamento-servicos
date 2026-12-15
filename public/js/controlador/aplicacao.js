@@ -457,6 +457,7 @@
   // Inicialização após autenticação: monta a interface conforme o perfil.
   window.__iniciarAppAutenticada = function (usuario) {
     if (!usuario || !usuario.perfil) return;
+    document.body.classList.remove('auth-pendente');
     if (usuario.perfil === 'eletricista') {
       if (window.Operacao && typeof window.Operacao.montarInterfaceEletricista === 'function') {
         window.Operacao.montarInterfaceEletricista(usuario);

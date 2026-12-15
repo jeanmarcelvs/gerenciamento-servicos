@@ -15,6 +15,10 @@ Object.assign(Visao, (() => {
   } = Modelo;
   const estado = Estado;
 
+function gerenteLogado() {
+  try { return !!(typeof Auth !== 'undefined' && Auth.ehGerente && Auth.ehGerente()); } catch (_) { return false; }
+}
+
 function abrirModalAdicionarCliente() {
   const modal = document.getElementById('modal-add-client');
   if (modal) modal.classList.remove('hidden');
@@ -281,6 +285,7 @@ function atualizarEstadoDialogoMovimentacao() {
   if (!contexto) return;
   const elemento = id => document.getElementById(id);
   const modo = obterModoDataDialogo(mov);
+  const gerente = gerenteLogado();
   let senhaNecessaria = false;
 
   if (modo === 'momento') {
@@ -288,7 +293,7 @@ function atualizarEstadoDialogoMovimentacao() {
     elemento('md-when-date').disabled = !ativo;
     elemento('md-when-time').disabled = !ativo;
     if (ativo) {
-      senhaNecessaria = true;
+      senhaNecessaria = !gerente;
       const limites = calcularLimitesCoerencia(contexto.entidade, contexto.tipo, mov.statusDestino);
       const inferior = limites.min
         ? `${formatarMomentoCurto(limites.min.data, limites.min.hora)} (${limites.min.rotulo.toLowerCase()})`
@@ -296,18 +301,22 @@ function atualizarEstadoDialogoMovimentacao() {
       const superior = limites.max
         ? ` e ${formatarMomentoCurto(limites.max.data, limites.max.hora)} (${limites.max.rotulo.toLowerCase()})`
         : ' e agora';
+      const sufixo = gerente ? 'Gerente logado: não é exigida senha.' : 'Exige a senha de autorização.';
       elemento('md-hint').textContent = limites.min || limites.max
-        ? `Registro retroativo: informe uma data/hora entre ${inferior}${superior}. Exige a senha de autorização.`
-        : 'Registro retroativo: informe a data/hora real do evento (não pode ser futura). A data agendada e o cadastro não limitam este registro. Exige a senha de autorização.';
+        ? `Registro retroativo: informe uma data/hora entre ${inferior}${superior}. ${sufixo}`
+        : `Registro retroativo: informe a data/hora real do evento (não pode ser futura). A data agendada e o cadastro não limitam este registro. ${sufixo}`;
     } else {
       elemento('md-hint').textContent =
         'O registro será feito automaticamente com a data e a hora de agora. Marque a opção acima somente para registro retroativo.';
     }
   } else if (modo === 'agendar') {
     const dataEscolhida = elemento('md-sched-date').value;
-    senhaNecessaria = !!dataEscolhida && dataEscolhida < obterDataHojeISO();
-    elemento('md-hint').textContent = senhaNecessaria
-      ? 'Data anterior a hoje é registro retroativo e exige a senha de autorização.'
+    const retroativo = !!dataEscolhida && dataEscolhida < obterDataHojeISO();
+    senhaNecessaria = retroativo && !gerente;
+    elemento('md-hint').textContent = retroativo
+      ? (gerente
+          ? 'Data anterior a hoje é registro retroativo. Gerente logado: não é exigida senha.'
+          : 'Data anterior a hoje é registro retroativo e exige a senha de autorização.')
       : 'Informe para qual data e hora a tarefa foi agendada. O momento do agendamento é registrado automaticamente.';
   }
   elemento('md-pass-block').classList.toggle('hidden', !senhaNecessaria);
@@ -379,6 +388,8 @@ function abrirModalEditarDatas(clienteId, tarefaId) {
   });
   document.getElementById('ed-fields').innerHTML = campos;
   document.getElementById('ed-pass').value = '';
+  const blocoSenha = document.getElementById('ed-pass-block');
+  if (blocoSenha) blocoSenha.classList.toggle('hidden', gerenteLogado());
   document.getElementById('ed-error').classList.add('hidden');
   modal.classList.remove('hidden');
 }
@@ -879,7 +890,7 @@ Visao.templates.push({
           </div>
           <label class="flex items-center gap-2 text-xs text-zinc-700 cursor-pointer pt-1">
             <input type="checkbox" id="md-retro-toggle" onchange="alternarRetroDialogo()" class="w-4 h-4 accent-brand rounded">
-            Informar outra data/hora (registro retroativo — requer senha)
+            Informar outra data/hora (registro retroativo)
           </label>
         </div>
 
@@ -924,9 +935,9 @@ Visao.templates.push({
         </div>
         <button type="button" onclick="fecharModalEditarDatas()" class="text-zinc-400 hover:text-zinc-700 p-1"><i class="fa-solid fa-xmark text-lg"></i></button>
       </div>
-      <p class="text-[11px] text-zinc-500">As datas precisam ser coerentes entre si (cadastro → agendamento → início → conclusão) e não podem ser futuras. Toda alteração exige a senha de autorização e fica registrada no histórico.</p>
+      <p class="text-[11px] text-zinc-500">As datas precisam ser coerentes entre si (cadastro → agendamento → início → conclusão) e não podem ser futuras. Gerente logado não precisa de senha; nos demais casos a alteração exige a senha de autorização. Tudo fica registrado no histórico.</p>
       <div id="ed-fields" class="space-y-3"></div>
-      <div class="space-y-1">
+      <div id="ed-pass-block" class="space-y-1">
         <label class="block text-xs font-bold text-rose-800 uppercase"><i class="fa-solid fa-lock mr-1"></i> Senha de autorização</label>
         <input type="text" id="ed-pass" name="aut-retro-datas" autocomplete="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" placeholder="Senha para alterar datas" onkeydown="if(event.key==='Enter'){event.preventDefault();salvarEdicaoDatas();}" class="pass-mask w-full text-sm border border-rose-300 rounded-lg px-3 py-2 bg-rose-50/40 focus:outline-none focus:ring-1 focus:ring-rose-500">
       </div>

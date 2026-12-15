@@ -67,6 +67,12 @@ npx wrangler r2 bucket create gerenciamento-servicos-fotos
 (equivale a `npm run fotos:bucket`)
 
 Se o bucket já existir, o comando apenas informa que ele existe — não apaga nada.
+Para conferir os buckets da conta: `npx wrangler r2 bucket list`.
+
+> **Erro `R2 bucket 'gerenciamento-servicos-fotos' not found ... [code: 10085]` no
+> `wrangler deploy`:** significa que o bucket ainda não foi criado. Rode o comando
+> acima (depois de habilitar o R2 no painel da Cloudflare, que pede meio de pagamento
+> cadastrado) e faça o deploy novamente. O deploy não cria o bucket sozinho.
 
 ### 2.3 Aplicar a migração do D1 (cria a tabela `fotos`)
 
@@ -157,7 +163,8 @@ Chave no R2: `${clienteId}/${tarefaId || 'cliente'}/${id}.${ext}`.
 | POST | `/api/fotos` | Envia foto (`multipart/form-data`: `arquivo` obrigatório, `clienteId` obrigatório, `tarefaId` opcional, `descricao` opcional) |
 | GET | `/api/fotos?clienteId=...&tarefaId=...` | Lista metadados; `tarefaId=null` ou vazio lista fotos gerais do cliente |
 | GET | `/api/fotos/:id/arquivo` | Devolve os bytes da imagem (Content-Type correto, `Cache-Control` longo) |
-| DELETE | `/api/fotos/:id` | Remove do R2 e do D1 |
+| DELETE | `/api/fotos/:id` | Remove do R2 e do D1 (somente gerente) |
+| POST | `/api/fotos/:id/solicitar-exclusao` | Eletricista solicita ao gerente a exclusão de foto própria |
 
 Validações do upload:
 - somente imagens `image/jpeg`, `image/png`, `image/webp`, `image/gif`,
