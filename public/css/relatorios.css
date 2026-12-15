@@ -821,3 +821,34 @@
   vertical-align: 1px;
   white-space: nowrap;
 }
+
+/* Urgência já concluída: destaque em tom de cinza (nunca vermelho) */
+.fat-task.fat-task-done-urgent, .rel-tasks > li.rel-task-done-urgent {
+  background: #f1f5f9;
+  box-shadow: inset 3px 0 0 #94a3b8;
+  border: 1px solid #cbd5e1;
+  padding-left: 8px;
+}
+.fat-task-done-urgent .fat-task-txt, .rel-task-done-urgent .rel-task-txt {
+  color: #64748b;
+  font-weight: 600;
+}
+.fat-task-done-urgent .fat-task-ico-ok, .rel-task-done-urgent .rel-task-ico-ok {
+  background: #f8fafc;
+  color: #64748b;
+  border-color: #cbd5e1;
+}
+.fat-task-done-urgent-tag, .rel-task-done-urgent-tag {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #94a3b8;
+  color: #fff;
+  font-size: 5.9pt;
+  font-weight: 900;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  vertical-align: 1px;
+  white-space: nowrap;
+}

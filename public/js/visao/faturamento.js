@@ -472,10 +472,11 @@ Object.assign(Visao, (() => {
       .map(t => {
         const concluida = t.status === 'completed' || t.kanbanStatus === 'concluida';
         const urgente = !!(t.isUrgent || cliente.isUrgent);
+        const urgenteConcluida = urgente && concluida;
         const data = t.completionDate ? ` — ${formatarParaDDMMAAAA(t.completionDate)}` : '';
-        return `<li class="fat-task ${concluida ? 'fat-task-ok' : 'fat-task-pend'}${urgente ? ' fat-task-urgent' : ''}">
+        return `<li class="fat-task ${concluida ? 'fat-task-ok' : 'fat-task-pend'}${urgente && !concluida ? ' fat-task-urgent' : ''}${urgenteConcluida ? ' fat-task-done-urgent' : ''}">
           <span class="fat-task-ico ${concluida ? 'fat-task-ico-ok' : 'fat-task-ico-pend'}" title="${concluida ? 'Concluída' : 'Pendente'}">${concluida ? ICONE_TAREFA_OK : ICONE_TAREFA_PENDENTE}</span>
-          <span class="fat-task-txt">${escapar(t.text)} <span class="fat-mini">[${concluida ? 'concluída' : 'pendente'}${data}]</span>${urgente ? ' <span class="fat-task-urgent-tag">URGENTE</span>' : ''}</span>
+          <span class="fat-task-txt">${escapar(t.text)} <span class="fat-mini">[${concluida ? 'concluída' : 'pendente'}${data}]</span>${urgente ? ` <span class="${urgenteConcluida ? 'fat-task-done-urgent-tag' : 'fat-task-urgent-tag'}">URGENTE</span>` : ''}</span>
         </li>`;
       })
       .join('');

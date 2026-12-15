@@ -1033,15 +1033,16 @@ function gerarRelatorioPDFParametrizado() {
       .map(tarefa => {
         const concluida = tarefa.status === 'completed' || tarefa.kanbanStatus === 'concluida';
         const urgente = !!(tarefa.isUrgent || cliente.isUrgent);
+        const urgenteConcluida = urgente && concluida;
         const codigo = tarefa.code
           ? `<span class="rel-task-code">${escaparAtributo(tarefa.code)}</span> `
           : '';
         const nota = tarefa.note
           ? ` <span class="rel-mini">— ${escaparAtributo(tarefa.note)}</span>`
           : '';
-        return `<li class="rel-task ${concluida ? 'rel-task-ok' : 'rel-task-pend'}${urgente ? ' rel-task-urgent' : ''}">
+        return `<li class="rel-task ${concluida ? 'rel-task-ok' : 'rel-task-pend'}${urgente && !concluida ? ' rel-task-urgent' : ''}${urgenteConcluida ? ' rel-task-done-urgent' : ''}">
           <span class="rel-task-ico ${concluida ? 'rel-task-ico-ok' : 'rel-task-ico-pend'}" title="${concluida ? 'Concluída' : 'Pendente'}">${concluida ? ICONE_REL_OK : ICONE_REL_PENDENTE}</span>
-          <span class="rel-task-txt">${codigo}${escaparAtributo(tarefa.text)}${nota}${urgente ? ' <span class="rel-task-urgent-tag">URGENTE</span>' : ''}</span>
+          <span class="rel-task-txt">${codigo}${escaparAtributo(tarefa.text)}${nota}${urgente ? ` <span class="${urgenteConcluida ? 'rel-task-done-urgent-tag' : 'rel-task-urgent-tag'}">URGENTE</span>` : ''}</span>
         </li>`;
       })
       .join('');
@@ -1118,7 +1119,19 @@ function gerarRelatorioPDFParametrizado() {
       </article>`;
   }
 
-  const gruposDetalhe = locaisOrdenados
+  const gruposDetalheMap = new Map();
+  clientesRelatorio.forEach(cliente => {
+    const chave = String(cliente.id || normalizarTexto(cliente.name || 'sem-nome'));
+    if (!gruposDetalheMap.has(chave)) {
+      gruposDetalheMap.set(chave, { nome: cliente.name || 'Sem nome', registros: [] });
+    }
+    gruposDetalheMap.get(chave).registros.push(cliente);
+  });
+  const gruposDetalhe = Array.from(gruposDetalheMap.values())
+    .sort((a, b) => {
+      if (!!a.registros[0].isUrgent !== !!b.registros[0].isUrgent) return a.registros[0].isUrgent ? -1 : 1;
+      return normalizarTexto(a.nome).localeCompare(normalizarTexto(b.nome));
+    })
     .map(grupo => {
       const registros = grupo.registros.slice().sort((a, b) => {
         if (a.isUrgent !== b.isUrgent) return a.isUrgent ? -1 : 1;
@@ -1132,7 +1145,7 @@ function gerarRelatorioPDFParametrizado() {
       return `
         <div class="rel-group">
           <div class="rel-group-head">
-            <strong>${escaparAtributo(grupo.local)}</strong>
+            <strong>${escaparAtributo(grupo.nome)}</strong>
             <span>${registros.length} registro(s)</span>
           </div>
           <div class="rel-rec-list">
