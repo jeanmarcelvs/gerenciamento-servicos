@@ -406,6 +406,22 @@
     }
   });
 
+  /* Estoque alterado em outra aba (inclusive pelo reset): atualiza os
+     contadores dos cartões do Kanban e o relatório sem precisar recarregar. */
+  window.addEventListener('storage', evento => {
+    if (!M.Visao) return;
+    if (evento.key !== 'estoque_materiais_wallbox_db' || !evento.newValue) return;
+    try {
+      if (M.EstoqueIntegracao && typeof M.EstoqueIntegracao.limparCache === 'function') {
+        M.EstoqueIntegracao.limparCache();
+      }
+      M.Visao.renderizarTudo();
+      if (typeof M.Visao.renderizarRelatorioEstoque === 'function') M.Visao.renderizarRelatorioEstoque(false);
+    } catch (erro) {
+      console.warn('Falha ao atualizar o estoque a partir de outra aba:', erro);
+    }
+  });
+
   /* O módulo de Estoque (iframe) avisa quando exclui um lançamento. */
   window.addEventListener('message', evento => {
     const dados = evento && evento.data;

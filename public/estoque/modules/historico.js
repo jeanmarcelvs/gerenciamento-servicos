@@ -155,6 +155,9 @@ function solicitarResetEstoque() {
 }
 
 function aplicarResetLocalEstoque(justificativa, movimentosAntes) {
+    if (window.Sincronizacao && typeof window.Sincronizacao.descartarPendenciasEstoque === 'function') {
+        window.Sincronizacao.descartarPendenciasEstoque(['movimentacoes', 'camadasCusto', 'materiais']);
+    }
     const db = EstoqueDB.carregar();
     db.movimentacoes = [];
     db.camadasCusto = [];
@@ -178,7 +181,7 @@ function aplicarResetLocalEstoque(justificativa, movimentosAntes) {
             window.Sincronizacao.descartarPendenciasEstoque(['movimentacoes', 'camadasCusto', 'materiais']);
         }
         if (typeof window.Sincronizacao.marcarEstoqueSincronizado === 'function') {
-            window.Sincronizacao.marcarEstoqueSincronizado(db, ['movimentacoes', 'camadasCusto']);
+            window.Sincronizacao.marcarEstoqueSincronizado(db, ['movimentacoes', 'camadasCusto', 'materiais']);
         }
     }
     return true;
@@ -205,6 +208,18 @@ async function resetarEstoqueCompleto() {
     }
     const senha = prompt('Senha de autorização:');
     if (senha === null || !senha) return;
+
+    if (window.Sincronizacao) {
+        try {
+            if (typeof window.Sincronizacao.descartarPendenciasEstoque === 'function') {
+                window.Sincronizacao.descartarPendenciasEstoque(['movimentacoes', 'camadasCusto']);
+            }
+            const situacao = typeof window.Sincronizacao.estado === 'function' ? window.Sincronizacao.estado() : null;
+            if (situacao && situacao.sincronizando && typeof window.Sincronizacao.processarFila === 'function') {
+                await window.Sincronizacao.processarFila();
+            }
+        } catch (_) {}
+    }
 
     try {
         const resposta = await fetch('/api/estoque/reset-movimentacoes', {

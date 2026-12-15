@@ -8,7 +8,8 @@ de custo e coloca o saldo de todos os materiais em zero — no D1 e no navegador
 - `estoque_movimentacoes`: ENTRADA, SAIDA, AJUSTE, CADASTRO e EXCLUSAO, inclusive as
   movimentações com origem em cliente/atividade (`origem.clienteId` / `origem.tarefaId`);
 - `estoque_camadas_custo` (custo médio por camadas);
-- saldo (`qtd_estoque`) de todos os materiais → 0; ciclo de custo reiniciado.
+- saldo (`qtd_estoque`) de todos os materiais → 0; ciclo de custo reiniciado;
+- o contador de lançamentos exibido no cartão do Kanban ("Movimentar estoque (N)") e no menu de ações do card, que é derivado das movimentações, volta a zero.
 
 ## O que é preservado
 

@@ -103,6 +103,11 @@ Object.assign(Controlador, (() => {
     const db = baseLocal();
     if (!db) return { ok: false, erro: 'Módulo de estoque não carregado no navegador.' };
 
+    /* Nada de movimentação antiga pode ficar na fila de sincronização. */
+    if (window.Sincronizacao && typeof window.Sincronizacao.descartarPendenciasEstoque === 'function') {
+      window.Sincronizacao.descartarPendenciasEstoque(['movimentacoes', 'camadasCusto', 'materiais']);
+    }
+
     const movimentosAntes = Array.isArray(db.movimentacoes) ? db.movimentacoes.length : 0;
     db.movimentacoes = [];
     db.camadasCusto = [];
@@ -132,13 +137,13 @@ Object.assign(Controlador, (() => {
       EstoqueIntegracao.limparCache();
     }
 
-    /* Lançamentos antigos que ainda estavam na fila não podem voltar ao D1. */
+    /* O que salvar() tiver enfileirado com saldo antigo também é descartado. */
     if (window.Sincronizacao) {
       if (typeof window.Sincronizacao.descartarPendenciasEstoque === 'function') {
         window.Sincronizacao.descartarPendenciasEstoque(['movimentacoes', 'camadasCusto', 'materiais']);
       }
       if (typeof window.Sincronizacao.marcarEstoqueSincronizado === 'function') {
-        window.Sincronizacao.marcarEstoqueSincronizado(db, ['movimentacoes', 'camadasCusto']);
+        window.Sincronizacao.marcarEstoqueSincronizado(db, ['movimentacoes', 'camadasCusto', 'materiais']);
       }
     }
 
@@ -170,6 +175,21 @@ Object.assign(Controlador, (() => {
     if (!confirmar) return;
 
     executando = true;
+    /* Antes de limpar o D1: tira da fila o que ainda ia enviar movimentações
+       antigas e espera qualquer envio em curso terminar. Assim nada volta
+       para o D1 depois do reset (o contador do cartão ficaria preso). */
+    if (window.Sincronizacao) {
+      try {
+        if (typeof window.Sincronizacao.descartarPendenciasEstoque === 'function') {
+          window.Sincronizacao.descartarPendenciasEstoque(['movimentacoes', 'camadasCusto']);
+        }
+        const situacao = typeof window.Sincronizacao.estado === 'function' ? window.Sincronizacao.estado() : null;
+        if (situacao && situacao.sincronizando && typeof window.Sincronizacao.processarFila === 'function') {
+          await window.Sincronizacao.processarFila();
+        }
+      } catch (_) { /* segue para o reset mesmo se a fila falhar */ }
+    }
+
     const botao = elemento('reset-stock-confirm');
     if (botao) {
       botao.disabled = true;
