@@ -1201,7 +1201,6 @@ Object.assign(Visao, (() => {
             <p>Totais unificados, serviços internos e obras externas. Filtre, agrupe e exporte sem perder o vínculo de origem.</p>
           </div>
           <div class="stock-report-head-actions">
-            <button type="button" onclick="abrirGuiaUso()" class="guia-ajuda-inline" title="Como usar o estoque e o reset"><i class="fa-solid fa-circle-question"></i> Como usar</button>
             <button type="button" onclick="abrirConferenciaEstoque()" class="btn btn-tonal" title="Comparar o estoque local com o D1"><i class="fa-solid fa-scale-balanced"></i><span>Conferência</span></button>
           </div>
         </header>
