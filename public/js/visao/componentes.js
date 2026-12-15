@@ -210,14 +210,6 @@ function abrirMenuCartao(evento, tipo, clienteId, tarefaId) {
     '', totalNotas ? `${totalNotas} observação(ões) nesta etapa` : 'Nenhuma observação nesta etapa',
     totalNotas);
   acao('fa-calendar-days', 'Alterar datas', `fecharMenuCartao();abrirModalEditarDatas('${clienteId}','${tarefaId || ''}')`, '', 'Agendamento, prazo e conclusão');
-  if (tipo === 'tarefa') {
-    const statusInstalacao = cliente.installationStatus || 'ociosa';
-    if (tarefa.kanbanStatus === 'concluida' && statusInstalacao !== 'concluida' && statusInstalacao !== 'cancelada') {
-      acao('fa-house-circle-check', 'Concluir instalação', `fecharMenuCartao();moverClienteParaStatus('${clienteId}','concluida')`, 'kb-menu-item-alert', 'Encerrar também a obra/serviço');
-    }
-  } else if (cliente.installationStatus === 'concluida') {
-    acao('fa-rotate-left', 'Reabrir instalação', `fecharMenuCartao();moverClienteParaStatus('${clienteId}','andamento')`, '', 'Voltar para Em andamento');
-  }
 
   /* --- Etapas e atividades --- */
   secao('Etapas e atividades');
@@ -395,10 +387,7 @@ function construirCartaoKanban(cliente, chaveColuna, semAtividades = false) {
     : `<button type="button" onclick="event.stopPropagation();abrirModalTarefaRapida('${tipo}','${cliente.id}','${statusNovaTarefa}')" class="kb-col-add kb-col-add-primary" title="Criar tarefa vinculada a esta instalação"><i class="fa-solid fa-plus"></i> Tarefa</button>`;
   const ordem = COLUNAS_DE_REGISTROS.map(item => item.key);
   const proximaColuna = COLUNAS_DE_REGISTROS[ordem.indexOf(chaveColuna) + 1];
-  const botaoAvancar = proximaColuna
-    ? `<button onclick="event.stopPropagation();avancarStatusCliente('${cliente.id}')" class="kb-btn-adv" title="Mover para ${proximaColuna.label[tipo]}">
-        ${proximaColuna.label[tipo]} <i class="fa-solid fa-arrow-right"></i></button>`
-    : '';
+  const botaoAvancar = '';
 
   return `
   <div id="kb-card-c-${cliente.id}" class="kb-card kb-card-registro kb-card-limpo border-l-4 ${bordaLateral}"
@@ -442,23 +431,6 @@ function construirCartaoTarefa(cliente, tarefa, chaveColuna) {
   const dataAndamento = tarefa.inProgressDate || tarefa.startDate || '';
   const horaAndamento = tarefa.inProgressTime || tarefa.startTime || '';
 
-  /* Divergência central deste quadro: a coluna Concluída é da TAREFA, mas o
-     faturamento olha a INSTALAÇÃO. Sinaliza os dois sentidos para o cartão não
-     induzir a erro. Só `type='instalacao'` concluída conclui a instalação. */
-  const statusInstalacao = cliente.installationStatus || 'ociosa';
-  const tarefaConcluidaSemInstalacao =
-    concluida && statusInstalacao !== 'concluida' && statusInstalacao !== 'cancelada';
-  const instalacaoConcluidaComTarefaAberta =
-    statusInstalacao === 'concluida' && tarefa.kanbanStatus !== 'concluida' && tarefa.kanbanStatus !== 'cancelada';
-  const rotuloStatusInstalacao = ROTULOS_STATUS_INSTALACAO[statusInstalacao] || statusInstalacao;
-  const badgeDivergencia = tarefaConcluidaSemInstalacao
-    ? `<span class="kb-chip kb-chip-alerta" title="Esta tarefa está concluída, mas a instalação do cadastro não está. Ela NÃO entra no faturamento até a instalação ser concluída."><i class="fa-solid fa-triangle-exclamation"></i> tarefa concluída · instalação ${escaparAtributo(
-        rotuloStatusInstalacao
-      )}</span>`
-    : instalacaoConcluidaComTarefaAberta
-      ? `<span class="kb-chip kb-chip-info" title="A instalação do cadastro está concluída, mas esta tarefa ainda não."><i class="fa-solid fa-circle-info"></i> instalação concluída · tarefa em aberto</span>`
-      : '';
-
   let chipData = '';
   if (chaveColuna === 'concluida' && tarefa.completionDate) {
     chipData = `<span class="kb-chip bg-emerald-50 text-emerald-800 border-emerald-200"><i class="fa-solid fa-check"></i> Concluída: ${formatarDataInteligente(
@@ -480,22 +452,6 @@ function construirCartaoTarefa(cliente, tarefa, chaveColuna) {
     chipData = `<span class="kb-chip bg-zinc-50 text-zinc-500 border-zinc-200"><i class="fa-regular fa-calendar"></i> Sem data limite</span>`;
   }
 
-  let badgePai = '';
-  if (tipo === 'obra') {
-    const statusObra = cliente.installationStatus || 'ociosa';
-    const rotulos = {
-      ociosa: 'Obra a agendar',
-      agendada: 'Obra agendada',
-      andamento: 'Obra em andamento',
-      concluida: 'Instalação concluída'
-    };
-    const classes =
-      statusObra === 'concluida'
-        ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-        : 'bg-zinc-50 text-zinc-600 border-zinc-200';
-    badgePai = `<span class="kb-chip ${classes}"><i class="fa-solid fa-building"></i> ${rotulos[statusObra] || statusObra}</span>`;
-  }
-
   const badgeUrgente = urgenteProprio
     ? htmlSeloPrioridade(tarefa, 'tarefa', cliente.id, tarefa.id, false)
     : urgenteHerdada
@@ -512,14 +468,7 @@ function construirCartaoTarefa(cliente, tarefa, chaveColuna) {
   const botaoAvancar = proximaColuna
     ? `<button onclick="event.stopPropagation();avancarStatusTarefa('${cliente.id}','${tarefa.id}')" class="kb-btn-adv" title="Mover para ${proximaColuna.label}">${proximaColuna.label} <i class="fa-solid fa-arrow-right"></i></button>`
     : '';
-  /* Ação de correção: concluir a INSTALAÇÃO (passa pela confirmação/datas já
-     existente). Sem isso, concluir uma tarefa fictícia deixa o cadastro fora
-     do faturamento. */
-  const botaoConcluirInstalacao = tarefaConcluidaSemInstalacao
-    ? `<button type="button" onclick="event.stopPropagation();moverClienteParaStatus('${cliente.id}','concluida')" class="kb-btn-adv kb-btn-concluir-inst" title="Concluir a instalação deste cadastro (a tarefa concluída não conclui sozinha)"><i class="fa-solid fa-house-circle-check"></i> Concluir instalação</button>`
-    : '';
-
-  const temAlerta = !!(badgeDivergencia || tarefaConcluidaSemInstalacao);
+  const temAlerta = false;
   return `
   <div id="kb-card-t-${tarefa.id}" class="kb-card kb-card-tarefa kb-card-limpo${classeConcluida} border-l-4 ${bordaLateral}" draggable="true"
        ondragstart="iniciarArrasteTarefa(event,'${cliente.id}','${tarefa.id}')" ondragend="finalizarArrasteTarefa(event)"
@@ -578,11 +527,6 @@ function construirCartaoResumoInstalacao(cliente, chaveColuna) {
          }')"><i class="fa-solid fa-plus"></i> Nova tarefa</button>`;
   const botaoGerenciar = `<button type="button" class="kb-note-btn" title="Abrir o gerenciamento do cadastro"
        onclick="event.stopPropagation();abrirTelaGerenciamento('${cliente.id}')"><i class="fa-solid fa-arrow-up-right-from-square"></i> Gerenciar</button>`;
-  const botaoReabrir = concluida
-    ? `<button type="button" class="kb-btn-adv" title="Reabrir a instalação (volta para Em Andamento)"
-         onclick="event.stopPropagation();moverClienteParaStatus('${cliente.id}','andamento')"><i class="fa-solid fa-rotate-left"></i> Reabrir</button>`
-    : '';
-
   return `
   <div id="kb-card-c-${cliente.id}" class="kb-card kb-card-registro kb-card-resumo kb-card-limpo${concluida ? ' kb-card-concluida' : ''} border-l-4 border-l-zinc-300"
        onclick="abrirTelaGerenciamento('${cliente.id}')">

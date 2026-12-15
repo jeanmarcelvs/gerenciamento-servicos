@@ -541,7 +541,9 @@ function atualizarCamposGerenciamentoCliente(cliente) {
 }
 
 function atualizarStatusNaTela(cliente) {
-  const status = cliente.installationStatus || 'ociosa';
+  const status = (typeof Modelo !== 'undefined' && Modelo && typeof Modelo.obterStatusPorTarefas === 'function')
+    ? Modelo.obterStatusPorTarefas(cliente)
+    : (cliente.installationStatus || 'ociosa');
   ['ociosa', 'agendada', 'andamento', 'concluida', 'cancelada'].forEach(chave => {
     const botao = document.getElementById('inst-status-' + chave);
     if (botao) {
@@ -625,7 +627,6 @@ Visao.templates.push({
               <h2 id="manage-client-title" class="mgmt-title">Gerenciamento do registro</h2>
               <p id="manage-client-subtitle" class="mgmt-subtitle">Local / Edifício: —</p>
             </div>
-            <span id="manage-status-pill" class="mgmt-status-pill">—</span>
           </div>
           <div class="mgmt-head-actions">
             <button type="button" onclick="const cb = document.getElementById('edit-client-urgent'); cb.checked = !cb.checked; cb.dispatchEvent(new Event('change'));"
@@ -663,17 +664,6 @@ Visao.templates.push({
                   <input type="checkbox" id="edit-client-urgent">
                   <span>Marcar como urgente</span>
                 </label>
-              </div>
-            </div>
-
-            <div class="mgmt-block">
-              <h3 class="mgmt-block-title"><i class="fa-solid fa-gauge-high"></i> Status operacional</h3>
-              <div class="mgmt-status-grid">
-                <button type="button" onclick="definirStatusInstalacaoRapido('ociosa')" id="inst-status-ociosa" class="mgmt-status-btn">Requer agendamento</button>
-                <button type="button" onclick="definirStatusInstalacaoRapido('agendada')" id="inst-status-agendada" class="mgmt-status-btn">Agendada</button>
-                <button type="button" onclick="definirStatusInstalacaoRapido('andamento')" id="inst-status-andamento" class="mgmt-status-btn">Em andamento</button>
-                <button type="button" onclick="definirStatusInstalacaoRapido('concluida')" id="inst-status-concluida" class="mgmt-status-btn">Concluída</button>
-                <button type="button" onclick="definirStatusInstalacaoRapido('cancelada')" id="inst-status-cancelada" class="mgmt-status-btn">Cancelada</button>
               </div>
             </div>
 

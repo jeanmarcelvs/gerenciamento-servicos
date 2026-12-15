@@ -930,6 +930,33 @@ function verificarIntegridade(lista = estado.dadosClientes) {
   };
 }
 
+  /* Tarefas de tipo 'instalacao' concluídas — fonte única do faturamento.
+     Cada uma vale R$ 100,00 no período em que foi movida para Concluída. */
+  function tarefasInstalacaoConcluidas(cliente) {
+    if (!cliente || !Array.isArray(cliente.tasks)) return [];
+    return cliente.tasks.filter(
+      tarefa =>
+        tarefa &&
+        String(tarefa.text || '').trim() &&
+        normalizarTipoTarefa(tarefa.type) === 'instalacao' &&
+        tarefa.kanbanStatus === 'concluida'
+    );
+  }
+
+  /* Status do cadastro derivado SOMENTE das tarefas (não é campo editável).
+     O cadastro é apenas o agrupador; o Kanban trabalha só com tarefas. */
+  function obterStatusPorTarefas(cliente) {
+    if (!cliente) return 'ociosa';
+    if (cliente.installationStatus === 'cancelada') return 'cancelada';
+    const tarefas = (cliente.tasks || []).filter(t => t && String(t.text || '').trim());
+    if (!tarefas.length) return 'ociosa';
+    if (tarefasInstalacaoConcluidas(cliente).length) return 'concluida';
+    if (tarefas.some(t => t.kanbanStatus === 'andamento')) return 'andamento';
+    if (tarefas.some(t => t.kanbanStatus === 'agendada')) return 'agendada';
+    if (tarefas.every(t => t.kanbanStatus === 'concluida' || t.kanbanStatus === 'cancelada')) return 'concluida';
+    return 'ociosa';
+  }
+
   return {
     atribuirCodigosMinimalistas,
     buscarTarefa,
@@ -973,6 +1000,8 @@ function verificarIntegridade(lista = estado.dadosClientes) {
     sincronizarStatusInstalacao,
     tarefaEstaAtrasada,
     tarefasAbertasDoRegistro,
+    tarefasInstalacaoConcluidas,
+    obterStatusPorTarefas,
     verificarIntegridade,
   };
 })();

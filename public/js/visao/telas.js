@@ -149,13 +149,30 @@ function alternarCaixaFinanceiraPrivada() {
   }
 }
 
+function statusEfetivoDoCadastro(cliente) {
+  try {
+    if (typeof Modelo !== 'undefined' && Modelo && typeof Modelo.obterStatusPorTarefas === 'function') {
+      return Modelo.obterStatusPorTarefas(cliente);
+    }
+  } catch (_) {}
+  return (cliente && cliente.installationStatus) || 'ociosa';
+}
+
 function renderizarEstatisticasEGraficos() {
-  const total = estado.dadosClientes.length;
+  /* Indicadores por TAREFA (o cadastro é apenas o agrupador). */
   const contagens = { concluida: 0, andamento: 0, agendada: 0, ociosa: 0, cancelada: 0 };
+  let total = 0;
 
   estado.dadosClientes.forEach(cliente => {
-    const status = cliente.installationStatus || 'ociosa';
-    if (contagens[status] !== undefined) contagens[status]++;
+    const cancelado = cliente.installationStatus === 'cancelada';
+    (cliente.tasks || []).forEach(tarefa => {
+      if (!tarefa || !String(tarefa.text || '').trim()) return;
+      total += 1;
+      const status = tarefa.kanbanStatus || 'ociosa';
+      if (cancelado) { contagens.cancelada++; return; }
+      if (contagens[status] !== undefined) contagens[status]++;
+      else contagens.ociosa++;
+    });
   });
 
   const definirTextoElemento = (id, valor) => {
@@ -230,7 +247,7 @@ function renderizarTabela() {
         ));
     if (!correspondeBusca) return false;
 
-    if (estado.filtroStatusAtual !== 'all' && (cliente.installationStatus || 'ociosa') !== estado.filtroStatusAtual) return false;
+    if (estado.filtroStatusAtual !== 'all' && statusEfetivoDoCadastro(cliente) !== estado.filtroStatusAtual) return false;
 
     if (filtroTarefaSelecionado !== 'all') {
       if (cliente.installationStatus === 'cancelada') return false;
@@ -266,7 +283,7 @@ function renderizarTabela() {
         ? 'hover:bg-zinc-50 bg-zinc-50/40 transition-colors'
         : 'hover:bg-zinc-50 transition-colors';
 
-    const status = cliente.installationStatus || 'ociosa';
+    const status = statusEfetivoDoCadastro(cliente);
     let badgeStatus = '';
     if (status === 'cancelada') {
       badgeStatus = `<span class="bg-zinc-100 text-zinc-600 border border-zinc-200 text-xs px-2.5 py-1 rounded-md font-medium inline-flex items-center"><i class="fa-solid fa-ban mr-1.5 text-xs"></i> Cancelada</span>`;

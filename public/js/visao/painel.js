@@ -129,18 +129,10 @@ function htmlSeloContagem(texto, classe, icone = '') {
   return `<span class="kb-chip ${classe}">${icone ? `<i class="fa-solid ${icone}"></i> ` : ''}${texto}</span>`;
 }
 
-/* Cabeçalho do grupo: o cadastro é apenas o agrupador. Mostra código/nome,
-   o status da instalação DERIVADO das tarefas e os contadores do grupo. */
+/* Cabeçalho do grupo: o cadastro é apenas o agrupador das tarefas.
+   Não exibe status de etapa do cadastro — o Kanban é das TAREFAS. */
 function htmlCabecalhoGrupoInstalacao(cliente, colunaKey, resumo) {
   const tipo = cliente.recordType === 'interno' ? 'interno' : 'obra';
-  const status = cliente.installationStatus || 'ociosa';
-  const classeStatus = status === 'concluida'
-    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-    : status === 'andamento'
-      ? 'bg-blue-50 text-blue-800 border-blue-200'
-      : status === 'agendada'
-        ? 'bg-slate-50 text-slate-800 border-slate-300'
-        : 'bg-white text-zinc-700 border-zinc-300';
   return `
     <div class="kb-inst-group" data-instalacao="${cliente.id}">
       <div class="kb-group-head">
@@ -150,19 +142,8 @@ function htmlCabecalhoGrupoInstalacao(cliente, colunaKey, resumo) {
           <i class="fa-solid ${tipo === 'interno' ? 'fa-screwdriver-wrench' : 'fa-building'} text-zinc-400"></i>
           <span class="kb-code">${escaparAtributo(cliente.code || '')}</span>
           <strong class="kb-group-name">${escaparAtributo(cliente.name || 'Cadastro')}</strong>
-          <span class="kb-chip ${classeStatus}" title="Status da instalação derivado das tarefas"><i class="fa-solid fa-house-chimney"></i> ${rotuloStatusInstalacao(cliente)}</span>
         </div>
         <div class="kb-group-meta">
-          ${
-            resumo.concluidasSemInstalacao
-              ? `<span class="kb-alert-icon" title="${resumo.concluidasSemInstalacao} tarefa(s) concluída(s) sem instalação concluída — não entram no faturamento"><i class="fa-solid fa-triangle-exclamation"></i></span>`
-              : ''
-          }
-          ${
-            resumo.instalacaoConcluidaComTarefaAberta
-              ? `<span class="kb-alert-icon kb-alert-info" title="Instalação concluída com ${resumo.instalacaoConcluidaComTarefaAberta} tarefa(s) em aberto"><i class="fa-solid fa-circle-info"></i></span>`
-              : ''
-          }
           <span class="kb-group-count">${resumo.abertas} aberta(s)${
             resumo.atrasadas ? ` · <b class="kb-count-late">${resumo.atrasadas} atrasada(s)</b>` : ''
           }${resumo.urgentes ? ` · <b class="kb-count-late">${resumo.urgentes} urgente(s)</b>` : ''}</span>
@@ -223,7 +204,7 @@ function renderizarFiltrosKanban() {
     }" title="Mostra/oculta a coluna Concluídas (por padrão ela aparece compacta)"><i class="fa-solid ${
       estado.mostrarConcluidasKanban ? 'fa-eye' : 'fa-eye-slash'
     } mr-1.5"></i>Mostrar concluídas (${contarConcluidasGlobais()})</button>
-    <span class="kb-mode-hint">Quadro único orientado a TAREFAS: arraste a tarefa entre colunas (inclusive entre grupos). O status da instalação é derivado das tarefas.</span>`;
+    <span class="kb-mode-hint">Arraste a tarefa entre as colunas para mudar a etapa. Tarefas do tipo Instalação somam R$ 100,00 ao faturamento quando vão para Concluídas.</span>`;
 }
 
 function renderizarQuadroKanban() {
@@ -252,8 +233,7 @@ function dataDaEntradaKanban(entrada) {
   return entrada.cliente.completionDate || entrada.cliente.scheduledDate || '';
 }
 
-/* Total global de concluídas (tarefas + cadastros sem tarefas já concluídos):
-   alimenta o contador do controle "Mostrar concluídas". */
+/* Total global de concluídas: apenas tarefas concluídas. */
 function contarConcluidasGlobais() {
   let total = 0;
   (estado.dadosClientes || []).forEach(cliente => {
@@ -261,7 +241,6 @@ function contarConcluidasGlobais() {
     (cliente.tasks || []).forEach(tarefa => {
       if (tarefa && String(tarefa.text || '').trim() && tarefa.kanbanStatus === 'concluida') total += 1;
     });
-    if (!temTarefasComTexto(cliente) && cliente.installationStatus === 'concluida') total += 1;
   });
   return total;
 }
@@ -365,27 +344,12 @@ function renderizarKanbanTarefas() {
         const dados = porColuna.get(tarefa.kanbanStatus);
         if (dados) dados.totalReal += 1;
       });
-      if (!temTarefasComTexto(cliente)) {
-        const dados = porColuna.get(chaveColunaDoRegistro(cliente));
-        if (dados) dados.totalReal += 1;
-      }
     });
 
     itens.forEach(item => {
       const dados = porColuna.get(item.tarefa.kanbanStatus);
       if (!dados) return;
       dados.entradas.push({ tipo: 'tarefa', cliente: item.cliente, tarefa: item.tarefa });
-    });
-
-    /* Cadastros que não têm NENHUMA tarefa visível (sem tarefas ou com todas
-       as tarefas escondidas pelo filtro) ganham um cartão-resumo na coluna do
-       status da instalação. Cadastros que já aparecem por tarefa não duplicam. */
-    registros.forEach(cliente => {
-      if (clientesComItens.has(cliente.id)) return;
-      const dados = porColuna.get(chaveColunaDoRegistro(cliente));
-      if (!dados) return;
-      dados.entradas.push({ tipo: 'registro', cliente });
-      if (!temTarefasComTexto(cliente)) dados.resumosSemTarefas += 1;
     });
 
     porColuna.forEach(dados => {
@@ -445,13 +409,7 @@ function renderizarKanbanTarefas() {
             return (b.cliente.code || '').localeCompare(a.cliente.code || '');
           });
         } else {
-          lista.sort((a, b) => {
-            if (a.tipo === 'tarefa' && b.tipo === 'tarefa') return compararCartoesKanban(a, b);
-            if (a.tipo === 'registro' && b.tipo === 'registro') {
-              return chaveOrdenacaoKanban(a.cliente).localeCompare(chaveOrdenacaoKanban(b.cliente));
-            }
-            return a.tipo === 'tarefa' ? -1 : 1;
-          });
+          lista.sort((a, b) => compararCartoesKanban(a, b));
         }
 
         /* Recolhimento explícito: só corta a coluna Concluídas quando ela está
@@ -465,10 +423,6 @@ function renderizarKanbanTarefas() {
         let cartoes = '';
         const gruposFeitos = new Set();
         lista.forEach(entrada => {
-          if (entrada.tipo === 'registro') {
-            cartoes += Visao.construirCartaoResumoInstalacao(entrada.cliente, coluna.key);
-            return;
-          }
           const idCliente = entrada.cliente.id;
           if (gruposFeitos.has(idCliente)) return;
           const itensDoGrupo = lista.filter(
@@ -570,8 +524,8 @@ function focarInstalacaoNoKanban(clienteId) {
   if (tarefa) {
     irParaCartaoPrioridade('tarefa', cliente.id, tarefa.id);
   } else {
-    /* Cadastro sem tarefas: o cartão-resumo é o destino. */
-    irParaCartaoPrioridade('registro', cliente.id, '');
+    abrirTelaGerenciamento(cliente.id);
+    exibirAviso('Este cadastro ainda não tem tarefas. Crie a primeira atividade para vê-la no Kanban.');
   }
 }
 

@@ -142,15 +142,39 @@ Object.assign(Visao, (() => {
   }
 
   /* ---------------- Data-base de cada registro ---------------- */
-  /* Data de conclusão VIGENTE da instalação: tarefa 'instalacao' concluída
-     quando existir, senão a data do cadastro. Fonte única (Modelo), para que
-     cadastro e tarefa nunca divirjam no faturamento. */
+  /* Tarefas de tipo 'instalacao' concluídas — cada uma soma R$ 100,00.
+     O cadastro do cliente não precisa de status próprio: o faturamento olha
+     diretamente as tarefas de instalação movidas para a coluna Concluída. */
+  function tarefasInstalacaoConcluidasDe(cliente) {
+    if (!cliente || !Array.isArray(cliente.tasks)) return [];
+    if (typeof Modelo !== 'undefined' && Modelo && typeof Modelo.tarefasInstalacaoConcluidas === 'function') {
+      return Modelo.tarefasInstalacaoConcluidas(cliente);
+    }
+    return cliente.tasks.filter(
+      t => t && String(t.text || '').trim() && String(t.type || '').toLowerCase() === 'instalacao' && t.kanbanStatus === 'concluida'
+    );
+  }
+
+  function statusDoCadastro(cliente) {
+    if (!cliente) return 'ociosa';
+    if (typeof Modelo !== 'undefined' && Modelo && typeof Modelo.obterStatusPorTarefas === 'function') {
+      return Modelo.obterStatusPorTarefas(cliente);
+    }
+    return cliente.installationStatus || 'ociosa';
+  }
+
+  /* Data de conclusão da instalação: a mais recente das tarefas de instalação
+     concluídas; se o cadastro é legado (sem esse tipo de tarefa), usa a data
+     do próprio cadastro. */
   function dataConclusaoDe(cliente) {
     if (!cliente) return '';
-    if (typeof Modelo !== 'undefined' && Modelo && typeof Modelo.obterDataConclusaoInstalacao === 'function') {
-      return Modelo.obterDataConclusaoInstalacao(cliente) || '';
+    const tarefas = tarefasInstalacaoConcluidasDe(cliente);
+    if (tarefas.length) {
+      const datas = tarefas.map(t => t.completionDate || '').filter(Boolean).sort();
+      return datas.length ? datas[datas.length - 1] : '';
     }
-    return cliente.completionDate || '';
+    if (cliente.installationStatus === 'concluida') return cliente.completionDate || '';
+    return '';
   }
 
   function obterDataBaseRegistro(cliente, baseData) {
@@ -189,9 +213,6 @@ Object.assign(Visao, (() => {
 
     const periodo = resolverPeriodoFaturamento(cfg.periodo, cfg.inicioISO, cfg.fimISO, cfg.dataReferencia);
     const baseData = ROTULOS_BASE_DATA[cfg.baseData] ? cfg.baseData : 'conclusao';
-    /* Registros concluídos sem data são legado e só entram no período que
-       contém a data de referência (o ciclo corrente). Assim o card mantém a
-       regra antiga sem inflar ciclos passados ou intervalos arbitrários. */
     const referenciaISO = dataParaISO(
       cfg.dataReferencia instanceof Date ? cfg.dataReferencia : new Date()
     );
@@ -202,58 +223,73 @@ Object.assign(Visao, (() => {
     const termoLocal = normalizarTexto(cfg.local);
     const termoClassificacao = normalizarTexto(cfg.classificacao);
 
-    const registros = [];
-    (Array.isArray(estado.dadosClientes) ? estado.dadosClientes : []).forEach(cliente => {
+    const passaFiltros = cliente => {
       const tipo = cliente.recordType || 'obra';
-      if (cfg.escopo !== 'all' && tipo !== cfg.escopo) return;
-      if (cfg.status !== 'all' && (cliente.installationStatus || 'ociosa') !== cfg.status) return;
-
+      if (cfg.escopo !== 'all' && tipo !== cfg.escopo) return false;
+      if (cfg.status !== 'all' && statusDoCadastro(cliente) !== cfg.status) return false;
       if (termoCliente) {
         const alvo = normalizarTexto(
           [cliente.name, cliente.code, cliente.cpf, cliente.phone, cliente.email].filter(Boolean).join(' ')
         );
-        if (!alvo.includes(termoCliente)) return;
+        if (!alvo.includes(termoCliente)) return false;
       }
       if (termoLocal) {
         const alvo = normalizarTexto(
           [cliente.building, cliente.address, cliente.postalCode, cliente.reference].filter(Boolean).join(' ')
         );
-        if (!alvo.includes(termoLocal)) return;
+        if (!alvo.includes(termoLocal)) return false;
       }
-      if (termoClassificacao) {
-        if (normalizarTexto(cliente.classification) !== termoClassificacao) return;
-      }
-      if (cfg.somenteUrgentes && !cliente.isUrgent) return;
-
+      if (termoClassificacao && normalizarTexto(cliente.classification) !== termoClassificacao) return false;
+      if (cfg.somenteUrgentes && !cliente.isUrgent) return false;
       const temObservacoes = Array.isArray(cliente.observations) && cliente.observations.length > 0;
-      if (cfg.observacoes === 'com' && !temObservacoes) return;
-      if (cfg.observacoes === 'sem' && temObservacoes) return;
+      if (cfg.observacoes === 'com' && !temObservacoes) return false;
+      if (cfg.observacoes === 'sem' && temObservacoes) return false;
+      return true;
+    };
 
-      /* Regra de data: permite período arbitrário com a mesma fórmula. Uma
-         instalação concluída sem data de conclusão conta no ciclo (legado). */
-      const dataBaseISO = obterDataBaseRegistro(cliente, baseData);
-      const concluidaSemData =
-        tipo === 'obra' && (cliente.installationStatus || 'ociosa') === 'concluida' && !dataConclusaoDe(cliente);
-
-      let dentroDoPeriodo;
-      if (dataBaseISO) {
-        dentroDoPeriodo = dataBaseISO >= periodo.inicioISO && dataBaseISO <= periodo.fimISO;
-      } else {
-        dentroDoPeriodo = baseData === 'conclusao' && concluidaSemData && periodoContemReferencia;
+    /* Tarefas de instalação concluídas (uma linha por tarefa) que entram no
+       período. Cadastros sem esse tipo de tarefa e marcados como concluídos
+       (legado) continuam contando uma vez pela data do cadastro. */
+    const tarefasQueContam = [];
+    (Array.isArray(estado.dadosClientes) ? estado.dadosClientes : []).forEach(cliente => {
+      if (!passaFiltros(cliente)) return;
+      if ((cliente.recordType || 'obra') !== 'obra') return;
+      const tarefas = tarefasInstalacaoConcluidasDe(cliente);
+      if (tarefas.length) {
+        tarefas.forEach(tarefa => {
+          const data = tarefa.completionDate || '';
+          const dentro = data
+            ? data >= periodo.inicioISO && data <= periodo.fimISO
+            : periodoContemReferencia;
+          if (dentro) tarefasQueContam.push({ cliente, tarefa, data });
+        });
+        return;
       }
-      if (!dentroDoPeriodo) return;
-
-      registros.push(cliente);
+      if (cliente.installationStatus === 'concluida') {
+        const data = cliente.completionDate || '';
+        const dentro = data
+          ? data >= periodo.inicioISO && data <= periodo.fimISO
+          : periodoContemReferencia;
+        if (dentro) tarefasQueContam.push({ cliente, tarefa: null, data });
+      }
     });
 
-    /* Composição do variável: SEMPRE pela conclusão, independentemente da
-       data-base escolhida para listar, para não divergir do card. */
-    const registrosQueContam = registros.filter(cliente => {
-      const tipo = cliente.recordType || 'obra';
-      if (tipo !== 'obra' || (cliente.installationStatus || 'ociosa') !== 'concluida') return false;
-      const conclusao = dataConclusaoDe(cliente);
-      if (!conclusao) return periodoContemReferencia;
-      return conclusao >= periodo.inicioISO && conclusao <= periodo.fimISO;
+    const clientesQueContam = new Set(tarefasQueContam.map(item => item.cliente));
+
+    /* Registros listados: para base 'conclusao', os cadastros com tarefa de
+       instalação concluída no período; nas demais bases, o filtro por data do
+       cadastro como antes. */
+    const registros = [];
+    (Array.isArray(estado.dadosClientes) ? estado.dadosClientes : []).forEach(cliente => {
+      if (!passaFiltros(cliente)) return;
+      if (baseData === 'conclusao') {
+        if (clientesQueContam.has(cliente)) registros.push(cliente);
+        return;
+      }
+      const dataBaseISO = obterDataBaseRegistro(cliente, baseData);
+      if (!dataBaseISO) return;
+      if (dataBaseISO < periodo.inicioISO || dataBaseISO > periodo.fimISO) return;
+      registros.push(cliente);
     });
 
     const porStatus = {};
@@ -270,7 +306,6 @@ Object.assign(Visao, (() => {
       return data.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
     };
 
-    /* Meses cobertos pelo período (para o consolidado mensal). */
     const inicioM = isoParaData(periodo.inicioISO);
     const fimM = isoParaData(periodo.fimISO);
     if (inicioM && fimM) {
@@ -284,7 +319,7 @@ Object.assign(Visao, (() => {
     }
 
     registros.forEach(cliente => {
-      const status = cliente.installationStatus || 'ociosa';
+      const status = statusDoCadastro(cliente);
       porStatus[status] = (porStatus[status] || 0) + 1;
       const classificacao = cliente.classification || (cliente.recordType === 'interno' ? 'Serviço Interno' : 'Obra');
       porClassificacao[classificacao] = (porClassificacao[classificacao] || 0) + 1;
@@ -295,56 +330,50 @@ Object.assign(Visao, (() => {
       if (chaveMes && porMes[chaveMes]) porMes[chaveMes].registros++;
     });
 
-    registrosQueContam.forEach(cliente => {
-      const chave = dataConclusaoDe(cliente).slice(0, 7);
+    tarefasQueContam.forEach(item => {
+      const chave = String(item.data || '').slice(0, 7);
       if (chave && porMes[chave]) {
         porMes[chave].quantidade++;
         porMes[chave].valorVariavel += VALOR_POR_CONCLUSAO;
       }
     });
 
-    const concluidas = registrosQueContam.length;
+    const concluidas = tarefasQueContam.length;
     const valorVariavel = concluidas * VALOR_POR_CONCLUSAO;
     const total = VALOR_FIXO + valorVariavel;
 
-    /* ---- Conferência: explica por que um registro entrou ou não no total ---- */
+    /* ---- Conferência: explica o que entrou ou ficou de fora ---- */
     const escopoOk = cliente =>
       cfg.escopo === 'all' || (cliente.recordType ? cliente.recordType : 'obra') === cfg.escopo;
     const baseConferencia = (Array.isArray(estado.dadosClientes) ? estado.dadosClientes : []).filter(escopoOk);
-    const ehObraConcluida = cliente =>
-      (cliente.recordType || 'obra') === 'obra' && (cliente.installationStatus || 'ociosa') === 'concluida';
 
-    const conferenciaSemData = baseConferencia.filter(cliente => ehObraConcluida(cliente) && !dataConclusaoDe(cliente));
-    const conferenciaForaDoPeriodo = baseConferencia.filter(cliente => {
-      if (!ehObraConcluida(cliente)) return false;
-      const conclusao = dataConclusaoDe(cliente);
-      return !!conclusao && (conclusao < periodo.inicioISO || conclusao > periodo.fimISO);
-    });
-    const conferenciaTarefasSemInstalacao = [];
+    const semData = [];
+    const foraDoPeriodo = [];
     baseConferencia.forEach(cliente => {
-      if ((cliente.installationStatus || 'ociosa') === 'cancelada') return;
-      if ((cliente.installationStatus || 'ociosa') === 'concluida') return;
-      (cliente.tasks || []).forEach(tarefa => {
-        if (tarefa && String(tarefa.text || '').trim() && tarefa.kanbanStatus === 'concluida') {
-          conferenciaTarefasSemInstalacao.push({ cliente, tarefa });
+      if ((cliente.recordType || 'obra') !== 'obra') return;
+      tarefasInstalacaoConcluidasDe(cliente).forEach(tarefa => {
+        if (!tarefa.completionDate) semData.push({ cliente, tarefa });
+        else if (tarefa.completionDate < periodo.inicioISO || tarefa.completionDate > periodo.fimISO) {
+          foraDoPeriodo.push({ cliente, tarefa });
         }
       });
     });
+
     const conferencia = {
       concluidasNoPeriodo: concluidas,
       semData: {
-        quantidade: conferenciaSemData.filter(() => periodoContemReferencia).length,
-        totalEncontrado: conferenciaSemData.length,
+        quantidade: semData.filter(() => periodoContemReferencia).length,
+        totalEncontrado: semData.length,
         contabilizadasNoCiclo: periodoContemReferencia,
-        registros: conferenciaSemData
+        registros: semData.map(item => item.cliente)
       },
       tarefasSemInstalacao: {
-        quantidade: conferenciaTarefasSemInstalacao.length,
-        itens: conferenciaTarefasSemInstalacao
+        quantidade: 0,
+        itens: []
       },
       foraDoPeriodo: {
-        quantidade: conferenciaForaDoPeriodo.length,
-        registros: conferenciaForaDoPeriodo
+        quantidade: foraDoPeriodo.length,
+        registros: foraDoPeriodo.map(item => item.cliente)
       }
     };
 
@@ -352,7 +381,8 @@ Object.assign(Visao, (() => {
       periodo,
       baseData,
       registros,
-      registrosQueContam,
+      registrosQueContam: registros.filter(c => clientesQueContam.has(c)),
+      tarefasQueContam,
       concluidas,
       valorFixo: VALOR_FIXO,
       valorVariavel,
@@ -463,7 +493,7 @@ Object.assign(Visao, (() => {
   function htmlLinhaRegistroFaturamento(cliente, filtros, resumo) {
     const tipo = cliente.recordType === 'interno' ? 'Serviço interno' : 'Obra';
     const classificacao = cliente.classification || tipo;
-    const status = ROTULOS_STATUS[cliente.installationStatus || 'ociosa'] || cliente.installationStatus || '—';
+    const status = ROTULOS_STATUS[statusDoCadastro(cliente)] || statusDoCadastro(cliente) || '—';
     const contou = resumo.registrosQueContam.indexOf(cliente) !== -1;
     const conclusaoEfetiva = dataConclusaoDe(cliente);
     const dias = diferencaEmDias(cliente.startDate, conclusaoEfetiva);
@@ -507,7 +537,7 @@ Object.assign(Visao, (() => {
           <div class="fat-mini">${escapar(tipo)} · ${escapar(classificacao)}</div>
         </td>
         <td>${localLinhas.join('<br>')}</td>
-        <td><span class="fat-badge fat-badge-${escapar(cliente.installationStatus || 'ociosa')}">${escapar(status)}</span></td>
+        <td><span class="fat-badge fat-badge-${escapar(statusDoCadastro(cliente))}">${escapar(status)}</span></td>
         <td class="fat-datas">${datas || '<span class="fat-mini">—</span>'}</td>
         <td class="fat-center">${dias === null ? '—' : dias + ' dia(s)'}</td>
         <td>${detalhes}</td>
@@ -552,16 +582,6 @@ Object.assign(Visao, (() => {
       </tr>`
     );
 
-    const linhasTarefas = htmlConfLista(conf.tarefasSemInstalacao.itens, item =>
-      `<tr>
-        <td class="fat-cod"><strong>${escapar(item.cliente.code || '—')}</strong></td>
-        <td>${escapar(item.cliente.name || 'Sem nome')} — <span class="fat-mini">${escapar(
-          item.tarefa.text || 'tarefa'
-        )}${item.tarefa.completionDate ? ' · ' + formatarParaDDMMAAAA(item.tarefa.completionDate) : ''}</span></td>
-        <td class="fat-center">${htmlBotaoAbrirCadastro(item.cliente)}</td>
-      </tr>`
-    );
-
     const linhasFora = htmlConfLista(conf.foraDoPeriodo.registros, cliente =>
       `<tr>
         <td class="fat-cod"><strong>${escapar(cliente.code || '—')}</strong></td>
@@ -579,23 +599,16 @@ Object.assign(Visao, (() => {
     return `
       <div class="fat-block fat-conf">
         <h2 class="fat-h2">CONFERÊNCIA DO FATURAMENTO</h2>
-        <p class="fat-mini">Confere a fonte da data de conclusão (tarefa de instalação × cadastro) e explica por que um registro entrou ou não no total. A regra do ciclo 06 → 05 não foi alterada.</p>
+        <p class="fat-mini">Cada tarefa do tipo <strong>Instalação</strong> movida para a coluna Concluída soma R$ 100,00 no período em que foi concluída. A regra do ciclo 06 → 05 não foi alterada.</p>
         <div class="fat-conf-grid">
-          ${cartao('Concluídas no período', conf.concluidasNoPeriodo, 'entraram no valor variável', 'fat-conf-ok')}
+          ${cartao('Instalações concluídas no período', conf.concluidasNoPeriodo, 'entraram no valor variável', 'fat-conf-ok')}
           ${cartao('Concluídas sem data', conf.semData.quantidade, avisoSemData, 'fat-conf-warn')}
-          ${cartao('Tarefas concluídas, instalação não concluída', conf.tarefasSemInstalacao.quantidade, 'tarefa concluída NÃO conclui a instalação', 'fat-conf-alert')}
           ${cartao('Instalações concluídas fora do período', conf.foraDoPeriodo.quantidade, 'conclusão em outro ciclo', 'fat-conf-muted')}
         </div>
 
         <div class="fat-conf-secao">
           <h3 class="fat-conf-h3">Concluídas sem data de conclusão (${conf.semData.totalEncontrado})</h3>
           ${linhasSemData}
-        </div>
-
-        <div class="fat-conf-secao">
-          <h3 class="fat-conf-h3">Tarefas concluídas cuja instalação não está concluída (${conf.tarefasSemInstalacao.quantidade})</h3>
-          <p class="fat-mini">Para faturar, conclua a tarefa de tipo <strong>Instalação</strong> (ou use “Concluir instalação” no cartão).</p>
-          ${linhasTarefas}
         </div>
 
         <div class="fat-conf-secao">
@@ -939,15 +952,11 @@ Object.assign(Visao, (() => {
     const resumo = calcularResumoFaturamento(configuracaoResumoApartirDeFiltros(filtros));
     alvo.innerHTML = `
       <strong>Prévia:</strong> ${resumo.registros.length} registro(s) no período ·
-      ${resumo.concluidas} conclusão(ões) no variável<br>
+      ${resumo.concluidas} instalação(ões) concluída(s) no variável<br>
       Fixo R$ ${formatarMoeda(resumo.valorFixo)} + variável R$ ${formatarMoeda(resumo.valorVariavel)} =
       <strong>R$ ${formatarMoeda(resumo.total)}</strong><br>
       <span class="text-zinc-400">${escapar(resumo.periodo.rotulo)} · base ${escapar(resumo.rotuloBaseData)}</span>
-      ${
-        resumo.conferencia && resumo.conferencia.tarefasSemInstalacao.quantidade
-          ? `<br><span class="text-amber-300">Atenção: ${resumo.conferencia.tarefasSemInstalacao.quantidade} tarefa(s) concluída(s) cuja instalação não está concluída — não entram no total.</span>`
-          : ''
-      }
+
     `;
   }
 
@@ -1040,7 +1049,7 @@ Object.assign(Visao, (() => {
       return [
         cliente.code, cliente.name, cliente.cpf, cliente.phone, cliente.email,
         cliente.building, cliente.address, cliente.postalCode, cliente.reference,
-        tipo, cliente.classification || tipo, ROTULOS_STATUS[cliente.installationStatus] || cliente.installationStatus,
+        tipo, cliente.classification || tipo, ROTULOS_STATUS[statusDoCadastro(cliente)] || statusDoCadastro(cliente),
         cliente.isUrgent ? 'SIM' : 'NAO', cliente.registrationDate, cliente.scheduledDate, cliente.deadlineDate,
         cliente.startDate, dataConclusaoDe(cliente),
         diferencaEmDias(cliente.startDate, dataConclusaoDe(cliente)) === null ? '' : diferencaEmDias(cliente.startDate, dataConclusaoDe(cliente)),
