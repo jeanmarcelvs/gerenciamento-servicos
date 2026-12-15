@@ -473,7 +473,7 @@ Object.assign(Visao, (() => {
       })
       .join('');
     if (!itens) return '';
-    return `<div class="fat-sub"><span class="fat-sub-label">Tarefas (${tarefas.length})</span><ul class="fat-ul">${itens}</ul></div>`;
+    return `<div class="fat-sub"><span class="fat-sub-label">Atividades (${tarefas.length})</span><ul class="fat-ul">${itens}</ul></div>`;
   }
 
   function htmlObservacoesFaturamento(cliente) {
@@ -490,10 +490,15 @@ Object.assign(Visao, (() => {
     return `<div class="fat-sub"><span class="fat-sub-label">Observações</span><ul class="fat-ul">${itens}</ul></div>`;
   }
 
-  function htmlLinhaRegistroFaturamento(cliente, filtros, resumo) {
+  /* Layout em FICHA (bloco por registro): textos longos de atividades e
+     observações ficam em largura total, sem colunas estreitas quebrando
+     palavra a cada letra. Modelo de extrato/ficha usado em relatórios
+     financeiros e de auditoria. */
+  function htmlBlocoRegistroFaturamento(cliente, filtros, resumo) {
     const tipo = cliente.recordType === 'interno' ? 'Serviço interno' : 'Obra';
     const classificacao = cliente.classification || tipo;
-    const status = ROTULOS_STATUS[statusDoCadastro(cliente)] || statusDoCadastro(cliente) || '—';
+    const statusChave = statusDoCadastro(cliente);
+    const status = ROTULOS_STATUS[statusChave] || statusChave || '—';
     const contou = resumo.registrosQueContam.indexOf(cliente) !== -1;
     const conclusaoEfetiva = dataConclusaoDe(cliente);
     const dias = diferencaEmDias(cliente.startDate, conclusaoEfetiva);
@@ -517,32 +522,39 @@ Object.assign(Visao, (() => {
       ['Conclusão', conclusaoEfetiva]
     ]
       .filter(([, data]) => data)
-      .map(([rotulo, data]) => `${rotulo}: ${formatarParaDDMMAAAA(data)}`)
-      .join('<br>');
+      .map(([rotulo, data]) => `<span class="fat-rec-date"><b>${rotulo}</b> ${formatarParaDDMMAAAA(data)}</span>`)
+      .join('');
 
-    let detalhes = '';
-    if (filtros.incluirTarefas) detalhes += htmlTarefasFaturamento(cliente);
-    if (filtros.incluirObservacoes) detalhes += htmlObservacoesFaturamento(cliente);
-    if (!detalhes) detalhes = '<span class="fat-mini">—</span>';
+    let textos = '';
+    if (filtros.incluirTarefas) textos += htmlTarefasFaturamento(cliente);
+    if (filtros.incluirObservacoes) textos += htmlObservacoesFaturamento(cliente);
 
     return `
-      <tr class="fat-row${contou ? ' fat-row-conta' : ''}">
-        <td class="fat-cod">
-          <strong>${escapar(cliente.code || '—')}</strong>
+      <article class="fat-rec${contou ? ' fat-rec-conta' : ''}${cliente.isUrgent ? ' fat-rec-urgent' : ''}">
+        <header class="fat-rec-head">
+          <span class="fat-rec-code">${escapar(cliente.code || '—')}</span>
+          <strong class="fat-rec-name">${escapar(cliente.name || 'Sem nome')}</strong>
           ${cliente.isUrgent ? '<span class="fat-urgent">URGENTE</span>' : ''}
-        </td>
-        <td>
-          <div class="fat-strong">${escapar(cliente.name || 'Sem nome')}</div>
-          ${filtros.incluirContato && contato.length ? `<div class="fat-mini">${contato.join(' · ')}</div>` : ''}
-          <div class="fat-mini">${escapar(tipo)} · ${escapar(classificacao)}</div>
-        </td>
-        <td>${localLinhas.join('<br>')}</td>
-        <td><span class="fat-badge fat-badge-${escapar(statusDoCadastro(cliente))}">${escapar(status)}</span></td>
-        <td class="fat-datas">${datas || '<span class="fat-mini">—</span>'}</td>
-        <td class="fat-center">${dias === null ? '—' : dias + ' dia(s)'}</td>
-        <td>${detalhes}</td>
-      </tr>
-    `;
+          <span class="fat-badge fat-badge-${escapar(statusChave)}">${escapar(status)}</span>
+          ${dias === null ? '' : `<span class="fat-rec-days">${dias} dia(s)</span>`}
+        </header>
+        <div class="fat-rec-meta">
+          <div class="fat-rec-meta-item">
+            <span class="fat-rec-meta-lbl">Local / endereço</span>
+            <div>${localLinhas.join('<br>')}</div>
+          </div>
+          <div class="fat-rec-meta-item">
+            <span class="fat-rec-meta-lbl">Classificação</span>
+            <div>${escapar(tipo)} · ${escapar(classificacao)}</div>
+            ${filtros.incluirContato && contato.length ? `<div class="fat-mini">${contato.join(' · ')}</div>` : ''}
+          </div>
+          <div class="fat-rec-meta-item fat-rec-meta-datas">
+            <span class="fat-rec-meta-lbl">Datas</span>
+            <div class="fat-rec-dates">${datas || '<span class="fat-mini">—</span>'}</div>
+          </div>
+        </div>
+        ${textos ? `<div class="fat-rec-texts">${textos}</div>` : ''}
+      </article>`;
   }
 
   /* ---------------- Conferência do relatório ---------------- */
@@ -640,43 +652,17 @@ Object.assign(Visao, (() => {
               <strong>${escapar(grupo.nome)}</strong>
               <span>${grupo.registros.length} registro(s)</span>
             </div>
-            <table class="fat-table">
-              <thead>
-                <tr>
-                  <th style="width:8%">Código</th>
-                  <th style="width:20%">Cliente / contato</th>
-                  <th style="width:18%">Local / endereço</th>
-                  <th style="width:9%">Status</th>
-                  <th style="width:17%">Datas</th>
-                  <th style="width:7%">Dias</th>
-                  <th style="width:21%">Tarefas / observações</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${grupo.registros.map(c => htmlLinhaRegistroFaturamento(c, filtros, resumo)).join('')}
-              </tbody>
-            </table>
+            <div class="fat-rec-list">
+              ${grupo.registros.map(c => htmlBlocoRegistroFaturamento(c, filtros, resumo)).join('')}
+            </div>
           </div>`
         )
         .join('');
     } else {
       corpoTabela = `
-        <table class="fat-table">
-          <thead>
-            <tr>
-              <th style="width:8%">Código</th>
-              <th style="width:20%">Cliente / contato</th>
-              <th style="width:18%">Local / endereço</th>
-              <th style="width:9%">Status</th>
-              <th style="width:17%">Datas</th>
-              <th style="width:7%">Dias</th>
-              <th style="width:21%">Tarefas / observações</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${ordenados.map(c => htmlLinhaRegistroFaturamento(c, filtros, resumo)).join('')}
-          </tbody>
-        </table>`;
+        <div class="fat-rec-list">
+          ${ordenados.map(c => htmlBlocoRegistroFaturamento(c, filtros, resumo)).join('')}
+        </div>`;
     }
 
     return `

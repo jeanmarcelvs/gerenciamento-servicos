@@ -557,14 +557,14 @@ Object.assign(Controlador, (() => {
         <table class="stk-table">
           <thead>
             <tr>
-              <th style="width:10%">Data / hora</th>
-              <th style="width:20%">Material</th>
-              <th style="width:18%">Origem / serviço</th>
-              <th style="width:10%; text-align:center;">Tipo</th>
-              <th style="width:9%; text-align:right;">Qtd.</th>
-              <th style="width:11%; text-align:right;">Valor</th>
+              <th style="width:9%">Data / hora</th>
+              <th style="width:18%">Material</th>
+              <th style="width:15%">Origem / serviço</th>
+              <th style="width:9%; text-align:center;">Tipo</th>
+              <th style="width:8%; text-align:right;">Qtd.</th>
+              <th style="width:10%; text-align:right;">Valor</th>
               <th style="width:10%; text-align:center;">Saldo</th>
-              <th style="width:12%">Observação</th>
+              <th style="width:21%">Observação</th>
             </tr>
           </thead>
           <tbody>${linhas || '<tr><td colspan="8" class="stk-empty">Nenhum lançamento com os filtros atuais.</td></tr>'}</tbody>

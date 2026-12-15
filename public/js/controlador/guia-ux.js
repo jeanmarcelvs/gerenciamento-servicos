@@ -10,7 +10,7 @@
     try {
       if (typeof Constantes !== 'undefined' && Constantes.VERSAO_DA_APP) return Constantes.VERSAO_DA_APP;
     } catch (_) {}
-    return '3.18.0';
+    return '3.19.0';
   }
 
   function aplicarVersao() {

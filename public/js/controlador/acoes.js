@@ -1057,7 +1057,9 @@ function gerarRelatorioPDFParametrizado() {
       .join('')}</ul>`;
   }
 
-  function htmlLinhaDetalheRelatorio(cliente) {
+  /* Layout em FICHA (bloco por registro): atividades e observações ficam em
+     largura total, sem coluna estreita quebrando o texto. */
+  function htmlBlocoDetalheRelatorio(cliente) {
     const contato = [cliente.cpf ? 'CPF ' + cliente.cpf : '', cliente.phone, cliente.email]
       .filter(Boolean)
       .map(item => escaparAtributo(item))
@@ -1066,26 +1068,49 @@ function gerarRelatorioPDFParametrizado() {
     if (cliente.address) enderecoPartes.push(escaparAtributo(cliente.address));
     if (cliente.postalCode) enderecoPartes.push('CEP ' + escaparAtributo(cliente.postalCode));
     if (cliente.reference) enderecoPartes.push('Ref.: ' + escaparAtributo(cliente.reference));
+    const statusChave = statusDe(cliente);
+    const datas = [
+      ['Agendado', cliente.scheduledDate],
+      ['Prazo', cliente.deadlineDate],
+      ['Início', cliente.startDate],
+      ['Conclusão', cliente.completionDate]
+    ]
+      .filter(([, data]) => data)
+      .map(([rotulo, data]) => `<span class="rel-rec-date"><b>${rotulo}</b> ${formatarParaDDMMAAAA(data)}</span>`)
+      .join('');
+    const atividades = htmlAtividadesRelatorio(cliente);
+    const observacoes = htmlObservacoesRelatorio(cliente);
+    const temTexto = (incluirTarefas && atividades !== '<span class="rel-mini">—</span>') ||
+      (incluirObservacoes && observacoes !== '<span class="rel-mini">—</span>');
+
     return `
-      <tr class="rel-row${cliente.isUrgent ? ' rel-row-urgent' : ''}">
-        <td class="rel-cod">${escaparAtributo(cliente.code || '—')}${cliente.isUrgent ? '<span class="rel-urgent">URGENTE</span>' : ''}</td>
-        <td>
-          <div class="rel-forte">${escaparAtributo(cliente.name || 'Sem nome')}</div>
-          ${contato ? `<div class="rel-mini">${contato}</div>` : ''}
-        </td>
-        <td>
-          <div>${escaparAtributo(localDe(cliente))}</div>
-          ${enderecoPartes.length ? `<div class="rel-mini">${enderecoPartes.join('<br>')}</div>` : ''}
-        </td>
-        <td>${escaparAtributo(classeDe(cliente))}</td>
-        <td><span class="rel-badge rel-badge-${escaparAtributo(statusDe(cliente))}">${escaparAtributo(rotuloStatus(cliente))}</span></td>
-        <td class="rel-center">${rotuloData(cliente.scheduledDate)}</td>
-        <td class="rel-center">${rotuloData(cliente.deadlineDate)}</td>
-        <td class="rel-center">${rotuloData(cliente.startDate)}</td>
-        <td class="rel-center">${rotuloData(cliente.completionDate)}</td>
-        <td>${htmlAtividadesRelatorio(cliente)}</td>
-        <td>${htmlObservacoesRelatorio(cliente)}</td>
-      </tr>`;
+      <article class="rel-rec${cliente.isUrgent ? ' rel-rec-urgent' : ''}">
+        <header class="rel-rec-head">
+          <span class="rel-rec-code">${escaparAtributo(cliente.code || '—')}</span>
+          <strong class="rel-rec-name">${escaparAtributo(cliente.name || 'Sem nome')}</strong>
+          ${cliente.isUrgent ? '<span class="rel-urgent">URGENTE</span>' : ''}
+          <span class="rel-badge rel-badge-${escaparAtributo(statusChave)}">${escaparAtributo(rotuloStatus(cliente))}</span>
+        </header>
+        <div class="rel-rec-meta">
+          <div class="rel-rec-meta-item">
+            <span class="rel-rec-meta-lbl">Local e endereço</span>
+            <div>${escaparAtributo(localDe(cliente))}${enderecoPartes.length ? '<br>' + enderecoPartes.join('<br>') : ''}</div>
+          </div>
+          <div class="rel-rec-meta-item">
+            <span class="rel-rec-meta-lbl">Classificação / contato</span>
+            <div>${escaparAtributo(classeDe(cliente))}</div>
+            ${contato ? `<div class="rel-mini">${contato}</div>` : ''}
+          </div>
+          <div class="rel-rec-meta-item">
+            <span class="rel-rec-meta-lbl">Datas</span>
+            <div class="rel-rec-dates">${datas || '<span class="rel-mini">—</span>'}</div>
+          </div>
+        </div>
+        ${temTexto ? `<div class="rel-rec-texts">
+          ${incluirTarefas && atividades !== '<span class="rel-mini">—</span>' ? `<section class="rel-rec-text"><h4 class="rel-rec-text-h">Atividades</h4>${atividades}</section>` : ''}
+          ${incluirObservacoes && observacoes !== '<span class="rel-mini">—</span>' ? `<section class="rel-rec-text"><h4 class="rel-rec-text-h">Observações</h4>${observacoes}</section>` : ''}
+        </div>` : ''}
+      </article>`;
   }
 
   const gruposDetalhe = locaisOrdenados
@@ -1105,26 +1130,9 @@ function gerarRelatorioPDFParametrizado() {
             <strong>${escaparAtributo(grupo.local)}</strong>
             <span>${registros.length} registro(s)</span>
           </div>
-          <table class="rel-table rel-detail">
-            <thead>
-              <tr>
-                <th style="width:7%">Código</th>
-                <th style="width:15%">Cliente / contato</th>
-                <th style="width:15%">Local e endereço</th>
-                <th style="width:9%">Classificação</th>
-                <th style="width:8%">Status</th>
-                <th style="width:7%">Agendado</th>
-                <th style="width:7%">Prazo</th>
-                <th style="width:7%">Início</th>
-                <th style="width:8%">Conclusão</th>
-                <th style="width:11%">Atividades</th>
-                <th style="width:8%">Observações</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${registros.map(htmlLinhaDetalheRelatorio).join('')}
-            </tbody>
-          </table>
+          <div class="rel-rec-list">
+            ${registros.map(htmlBlocoDetalheRelatorio).join('')}
+          </div>
         </div>`;
     })
     .join('');
