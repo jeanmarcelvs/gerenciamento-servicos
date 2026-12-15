@@ -154,8 +154,8 @@
       <button onclick="alternarAba('overview')" id="nav-tab-overview" class="nav-tab nav-tab-ativo" title="Kanban de obras e atividades" aria-label="Kanban de obras e atividades">
         <i class="fa-solid fa-grip"></i><span class="nav-tab-label">Kanban</span>
       </button>
-      <button onclick="alternarAba('table')" id="nav-tab-table" class="nav-tab" title="Lista Geral de Obras e Serviços" aria-label="Lista Geral de Obras e Serviços">
-        <i class="fa-solid fa-list-check"></i><span class="nav-tab-label">Lista</span>
+      <button onclick="alternarAba('table')" id="nav-tab-table" class="nav-tab" title="Clientes — Obras e Serviços" aria-label="Clientes — Obras e Serviços">
+        <i class="fa-solid fa-list-check"></i><span class="nav-tab-label">Clientes</span>
       </button>
       <button onclick="alternarAba('gantt')" id="nav-tab-gantt" class="nav-tab" title="Gantt de Planejamento" aria-label="Gantt de Planejamento">
         <i class="fa-solid fa-chart-gantt"></i><span class="nav-tab-label">Gantt</span>
@@ -424,8 +424,8 @@
     <button type="button" data-aba="overview" class="mbn-item mbn-ativo" onclick="alternarAba('overview')" aria-label="Kanban">
       <i class="fa-solid fa-grip"></i><span>Kanban</span>
     </button>
-    <button type="button" data-aba="table" class="mbn-item" onclick="alternarAba('table')" aria-label="Lista">
-      <i class="fa-solid fa-list-check"></i><span>Lista</span>
+    <button type="button" data-aba="table" class="mbn-item" onclick="alternarAba('table')" aria-label="Clientes">
+      <i class="fa-solid fa-list-check"></i><span>Clientes</span>
     </button>
     <button type="button" data-aba="gantt" class="mbn-item" onclick="alternarAba('gantt')" aria-label="Gantt">
       <i class="fa-solid fa-chart-gantt"></i><span>Gantt</span>
@@ -504,6 +504,8 @@
   <script src="js/controlador/reclassificacao-estoque.js"></script>
   <script src="js/controlador/reset-estoque.js"></script>
   <script src="js/controlador/guia-ux.js"></script>
+  <script src="js/controlador/auth.js"></script>
+  <script src="js/controlador/operacao.js"></script>
   <script src="js/controlador/aplicacao.js"></script>
 </body>
 </html>

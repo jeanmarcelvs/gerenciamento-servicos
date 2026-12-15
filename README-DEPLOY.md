@@ -658,6 +658,24 @@ Rotas: `POST /api/fotos`, `GET /api/fotos?clienteId=&tarefaId=`,
 
 ---
 
+## 14-B. Usuários, login e operação do eletricista
+
+Login por usuário (perfis `gerente`/`eletricista`), módulo de operação do eletricista,
+expediente, aprovações e CRUD de usuários. Passo a passo, endpoints e regras:
+[`INSTRUCOES-USUARIOS.md`](INSTRUCOES-USUARIOS.md).
+
+```bash
+npm install
+npx wrangler login
+npx wrangler d1 migrations apply gerenciamento-servicos --remote
+npx wrangler deploy
+```
+
+Gerente padrão: login `jeanmarcelvs`, senha `18192320` (troque após o primeiro acesso).
+Testes locais: `npx wrangler d1 migrations apply gerenciamento-servicos --local` e `npm run dev`.
+
+---
+
 ## 15. Problemas comuns
 
 | Sintoma | Causa provável | Solução |

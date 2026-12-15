@@ -27,8 +27,17 @@ import {
   carregarEstoque
 } from './api/estoque.js';
 import { importar } from './api/importar.js';
-import { criarFoto, listarFotos, servirArquivoFoto, removerFoto } from './api/fotos.js';
+import { criarFoto, listarFotos, servirArquivoFoto, removerFoto, solicitarExclusaoFoto } from './api/fotos.js';
 import { previaResetMovimentacoes, resetarMovimentacoes } from './api/reset-estoque.js';
+import { login, logout, me, resolverUsuario } from './api/auth.js';
+import { listarUsuarios, criarUsuario, atualizarUsuario, removerUsuario } from './api/usuarios.js';
+import {
+  listarTarefasOperacao, iniciarTarefaOperacao, listarSolicitacoesOperacao, obterExpedienteOperacao
+} from './api/operacao.js';
+import {
+  listarAprovacoes, decidirSolicitacaoInicio, decidirSolicitacaoFoto
+} from './api/aprovacoes.js';
+import { obterExpedienteHandler } from './api/expediente.js';
 
 const APP_NOME = 'gerenciamento-servicos';
 
@@ -56,14 +65,11 @@ async function rotearApi(request, env, url) {
   const segmentos = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
   // segmentos[0] === 'api'
 
-  if (!autorizado(request, env)) {
-    return respostaErro(401, 'Não autorizado. Informe o token no cabeçalho Authorization: Bearer <token>.');
-  }
-
   const req = metodo === request.method ? request : new Request(request, { method: metodo });
   const recurso = segmentos[1] || '';
   const id = segmentos[2] || '';
   const sub = segmentos[3] || '';
+  const extra = segmentos[4] || '';
 
   /* ---- /api/health ---- */
   if (recurso === 'health' && !id) {
@@ -81,6 +87,111 @@ async function rotearApi(request, env, url) {
         horario: new Date().toISOString()
       });
     });
+  }
+
+  /* ---- /api/auth (login é público; me/logout exigem sessão) ---- */
+  if (recurso === 'auth' && id === 'login' && !sub) {
+    return login(req, env);
+  }
+
+  const usuarioAtual = await resolverUsuario(req, env);
+  if (!usuarioAtual) {
+    return respostaErro(401, 'Não autenticado. Faça login para continuar.');
+  }
+  env.USUARIO_ATUAL = usuarioAtual;
+  const ehGerente = usuarioAtual.perfil === 'gerente';
+
+  if (recurso === 'auth' && id === 'me' && !sub) return me(req, env);
+  if (recurso === 'auth' && id === 'logout' && !sub) return logout(req, env);
+
+  /* ---- /api/usuarios (somente gerente) ---- */
+  if (recurso === 'usuarios') {
+    if (!ehGerente) return respostaErro(403, 'Acesso negado: somente o gerente pode gerenciar usuários.');
+    if (!id) {
+      if (req.method === 'GET') return listarUsuarios(req, env);
+      if (req.method === 'POST') return criarUsuario(req, env);
+      if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { Allow: 'GET, POST' } });
+      return respostaErro(405, 'Métodos aceitos: GET, POST.');
+    }
+    if (req.method === 'PUT') return atualizarUsuario(req, env, id);
+    if (req.method === 'DELETE') return removerUsuario(req, env, id);
+    if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { Allow: 'PUT, DELETE' } });
+    return respostaErro(405, 'Métodos aceitos: PUT, DELETE.');
+  }
+
+  /* ---- /api/aprovacoes (somente gerente) ---- */
+  if (recurso === 'aprovacoes') {
+    if (!ehGerente) return respostaErro(403, 'Acesso negado: somente o gerente pode aprovar solicitações.');
+    if (!id) {
+      if (req.method === 'GET') return listarAprovacoes(req, env);
+      if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { Allow: 'GET' } });
+      return respostaErro(405, 'Métodos aceitos: GET.');
+    }
+    if (id === 'inicio' && sub && (extra === 'aprovar' || extra === 'recusar')) {
+      return decidirSolicitacaoInicio(req, env, sub, extra);
+    }
+    if (id === 'foto' && sub && (extra === 'aprovar' || extra === 'recusar')) {
+      return decidirSolicitacaoFoto(req, env, sub, extra);
+    }
+    return respostaErro(404, 'Rota de aprovações não encontrada.');
+  }
+
+  /* ---- /api/expediente (somente gerente altera; leitura também) ---- */
+  if (recurso === 'expediente') {
+    if (!ehGerente) return respostaErro(403, 'Acesso negado: somente o gerente pode configurar o expediente.');
+    return obterExpedienteHandler(req, env);
+  }
+
+  /* ---- /api/operacao (módulo do eletricista; gerente pode consultar) ---- */
+  if (recurso === 'operacao') {
+    if (id === 'tarefas' && !sub) {
+      if (req.method === 'GET') return listarTarefasOperacao(req, env);
+      if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { Allow: 'GET' } });
+      return respostaErro(405, 'Métodos aceitos: GET.');
+    }
+    if (id === 'tarefas' && sub && extra === 'iniciar') {
+      return iniciarTarefaOperacao(req, env, sub);
+    }
+    if (id === 'solicitacoes' && !sub) {
+      if (req.method === 'GET') return listarSolicitacoesOperacao(req, env);
+      if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { Allow: 'GET' } });
+      return respostaErro(405, 'Métodos aceitos: GET.');
+    }
+    if (id === 'expediente' && !sub) {
+      return obterExpedienteOperacao(req, env);
+    }
+    return respostaErro(404, 'Rota de operação não encontrada.');
+  }
+
+  /* ---- /api/fotos (gerente e eletricista; regras por perfil no módulo) ---- */
+  if (recurso === 'fotos') {
+    if (!id) {
+      if (req.method === 'GET') return listarFotos(req, env);
+      if (req.method === 'POST') return criarFoto(req, env);
+      if (req.method === 'OPTIONS') return listarFotos(req, env);
+      return respostaErro(405, 'Métodos aceitos: GET, POST.');
+    }
+    if (id && sub === 'arquivo' && !extra) {
+      if (req.method === 'GET' || req.method === 'HEAD') return servirArquivoFoto(req, env, id);
+      if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { Allow: 'GET' } });
+      return respostaErro(405, 'Métodos aceitos: GET.');
+    }
+    if (id && sub === 'solicitar-exclusao' && !extra) {
+      if (req.method === 'POST') return solicitarExclusaoFoto(req, env, id);
+      if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { Allow: 'POST' } });
+      return respostaErro(405, 'Métodos aceitos: POST.');
+    }
+    if (id && !sub) {
+      if (req.method === 'DELETE') return removerFoto(req, env, id);
+      if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { Allow: 'DELETE' } });
+      return respostaErro(405, 'Métodos aceitos: DELETE.');
+    }
+    return respostaErro(404, 'Rota de fotos não encontrada.');
+  }
+
+  /* A partir daqui: somente gerente (bootstrap, clientes, tarefas, estoque...). */
+  if (!ehGerente) {
+    return respostaErro(403, 'Acesso negado: seu perfil (eletricista) não tem permissão para este recurso.');
   }
 
   /* ---- /api/bootstrap ---- */
@@ -148,27 +259,6 @@ async function rotearApi(request, env, url) {
     if (req.method === 'DELETE') return removerTarefa(req, env, id);
     if (req.method === 'OPTIONS') return obterTarefa(req, env, id);
     return respostaErro(405, 'Métodos aceitos: GET, PUT, DELETE.');
-  }
-
-  /* ---- /api/fotos ---- */
-  if (recurso === 'fotos') {
-    if (!id) {
-      if (req.method === 'GET') return listarFotos(req, env);
-      if (req.method === 'POST') return criarFoto(req, env);
-      if (req.method === 'OPTIONS') return listarFotos(req, env);
-      return respostaErro(405, 'Métodos aceitos: GET, POST.');
-    }
-    if (id && !sub) {
-      if (req.method === 'DELETE') return removerFoto(req, env, id);
-      if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { Allow: 'DELETE' } });
-      return respostaErro(405, 'Métodos aceitos: DELETE.');
-    }
-    if (id && sub === 'arquivo') {
-      if (req.method === 'GET' || req.method === 'HEAD') return servirArquivoFoto(req, env, id);
-      if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { Allow: 'GET' } });
-      return respostaErro(405, 'Métodos aceitos: GET.');
-    }
-    return respostaErro(404, 'Rota de fotos não encontrada.');
   }
 
   /* ---- /api/estoque/... ---- */

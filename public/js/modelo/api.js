@@ -41,10 +41,14 @@
       : null;
 
     const ehFormData = typeof FormData !== 'undefined' && opts.body instanceof FormData;
+    let tokenAuth = config.apiToken || '';
+    if (!tokenAuth) {
+      try { tokenAuth = window.localStorage.getItem('auth_token_v1') || ''; } catch (_) {}
+    }
     const cabecalhos = Object.assign(
       { Accept: 'application/json' },
       opts.body && !ehFormData ? { 'Content-Type': 'application/json' } : {},
-      config.apiToken ? { Authorization: 'Bearer ' + config.apiToken } : {},
+      tokenAuth ? { Authorization: 'Bearer ' + tokenAuth } : {},
       opts.headers || {}
     );
 
@@ -179,7 +183,11 @@
       /** URL absoluta/relativa do arquivo da foto para uso em <img src>. */
       urlArquivo(foto) {
         const id = foto && typeof foto === 'object' ? foto.id : foto;
-        return BASE + '/fotos/' + encodeURIComponent(id) + '/arquivo';
+        const token = config.apiToken || (function () {
+          try { return window.localStorage.getItem('auth_token_v1') || ''; } catch (_) { return ''; }
+        })();
+        const sufixo = token ? ('?access_token=' + encodeURIComponent(token)) : '';
+        return BASE + '/fotos/' + encodeURIComponent(id) + '/arquivo' + sufixo;
       },
 
       /** Lista fotos do cliente. tarefaId null/'' => fotos gerais (tarefa_id IS NULL).

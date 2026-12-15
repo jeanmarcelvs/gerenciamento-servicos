@@ -2233,3 +2233,212 @@ body.modal-estoque-aberto .fab-novo { display: none !important; }
   .fotos-desc-input { min-height: 44px; font-size: 16px; }
   .foto-excluir-btn { width: 36px; height: 36px; }
 }
+
+/* =====================================================================
+ * Autenticação (login) e módulo do eletricista
+ * ===================================================================== */
+.auth-login-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: linear-gradient(160deg, #18181b 0%, #27272a 55%, #3f3f46 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.auth-login-card {
+  width: 100%;
+  max-width: 400px;
+  background: #fff;
+  border-radius: 18px;
+  padding: 26px 24px;
+  box-shadow: 0 24px 60px -18px rgba(0, 0, 0, 0.5);
+}
+.auth-login-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.auth-login-brand h1 { font-size: 15px; font-weight: 700; color: #18181b; margin: 0; }
+.auth-login-brand p { font-size: 11px; color: #71717a; margin: 2px 0 0; }
+.auth-login-form { display: flex; flex-direction: column; gap: 6px; }
+.auth-login-form label { font-size: 11px; font-weight: 700; color: #52525b; text-transform: uppercase; letter-spacing: 0.03em; margin-top: 6px; }
+.auth-login-form input {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid #d4d4d8;
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 16px;
+  background: #fafafa;
+  color: #18181b;
+}
+.auth-login-form input:focus { outline: none; border-color: #18181b; background: #fff; }
+.auth-login-erro { min-height: 16px; font-size: 12px; color: #be123c; font-weight: 600; margin: 4px 0 0; }
+.auth-login-btn {
+  margin-top: 10px;
+  min-height: 46px;
+  border: 0;
+  border-radius: 10px;
+  background: #18181b;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.auth-login-btn:hover { background: #27272a; }
+.auth-login-btn:disabled { opacity: 0.7; cursor: wait; }
+.auth-login-foot { margin: 16px 0 0; font-size: 11px; color: #a1a1aa; text-align: center; }
+
+.auth-user-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: #3f3f46;
+  background: #f4f4f5;
+  border: 1px solid #e4e4e7;
+  border-radius: 999px;
+  padding: 5px 10px;
+  white-space: nowrap;
+}
+.auth-user-perfil { font-size: 9px; font-weight: 700; text-transform: uppercase; color: #71717a; }
+@media (max-width: 768px) {
+  .auth-user-chip { width: 100%; justify-content: center; padding: 8px 10px; }
+}
+
+/* ---------- Módulo do eletricista ---------- */
+body.modo-operacao {
+  background: #f4f4f5;
+  min-height: 100dvh;
+  display: block;
+}
+.op-root { min-height: 100dvh; display: flex; flex-direction: column; }
+.op-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 16px;
+  padding-top: calc(12px + env(safe-area-inset-top));
+  background: #18181b;
+  color: #fff;
+  box-shadow: 0 4px 18px -8px rgba(0, 0, 0, 0.4);
+}
+.op-header-brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.op-logo {
+  width: 36px; height: 36px; border-radius: 10px; background: #f59e0b; color: #18181b;
+  display: inline-flex; align-items: center; justify-content: center; font-size: 15px; flex: none;
+}
+.op-header h1 { font-size: 15px; font-weight: 700; margin: 0; }
+.op-header p { font-size: 11px; color: #a1a1aa; margin: 2px 0 0; }
+.op-header-actions { display: flex; gap: 8px; }
+.op-main {
+  width: 100%; max-width: 980px; margin: 0 auto;
+  padding: 16px 14px calc(24px + env(safe-area-inset-bottom));
+  display: flex; flex-direction: column; gap: 16px;
+}
+.op-banner {
+  background: #fff; border: 1px solid #e4e4e7; border-radius: 12px; padding: 10px 12px;
+  display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #3f3f46;
+}
+.op-banner-hint { font-size: 11px; color: #a1a1aa; }
+.op-badge {
+  display: inline-flex; align-items: center; gap: 4px; font-size: 10px; font-weight: 700;
+  padding: 2px 7px; border-radius: 999px; text-transform: uppercase; letter-spacing: 0.02em;
+}
+.op-badge-ok { background: #dcfce7; color: #166534; }
+.op-badge-warn { background: #fef3c7; color: #92400e; }
+.op-badge-err { background: #ffe4e6; color: #9f1239; }
+.op-badge-info { background: #dbeafe; color: #1d4ed8; }
+.op-badge-neutral { background: #f4f4f5; color: #52525b; }
+.op-msg { border-radius: 10px; padding: 10px 12px; font-size: 13px; font-weight: 600; background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
+.op-msg-erro { background: #fff1f2; color: #be123c; border-color: #fecdd3; }
+.op-msg-ok { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
+.op-section h2 {
+  font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;
+  color: #52525b; margin: 0 0 8px; display: flex; align-items: center; gap: 6px;
+}
+.op-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
+.op-card {
+  background: #fff; border: 1px solid #e4e4e7; border-radius: 14px; padding: 14px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04); display: flex; flex-direction: column; gap: 8px;
+}
+.op-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.op-card-codigo { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; font-weight: 700; color: #52525b; background: #f4f4f5; border: 1px solid #e4e4e7; border-radius: 6px; padding: 2px 6px; }
+.op-card-titulo { font-size: 15px; font-weight: 700; color: #18181b; margin: 0; line-height: 1.3; }
+.op-card-info { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #52525b; }
+.op-card-info i { width: 14px; color: #a1a1aa; margin-right: 4px; }
+.op-card-acoes { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+.op-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  min-height: 40px; padding: 8px 14px; border-radius: 10px; border: 1px solid transparent;
+  font-size: 13px; font-weight: 700; cursor: pointer; transition: background 0.15s ease;
+}
+.op-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+.op-btn-primary { background: #18181b; color: #fff; }
+.op-btn-primary:hover:not(:disabled) { background: #27272a; }
+.op-btn-big { min-height: 52px; font-size: 15px; width: 100%; }
+.op-btn-soft { background: #f4f4f5; color: #3f3f46; border-color: #e4e4e7; }
+.op-btn-soft:hover { background: #e4e4e7; }
+.op-btn-ghost { background: rgba(255, 255, 255, 0.1); color: #fff; border-color: rgba(255, 255, 255, 0.2); }
+.op-btn-ghost:hover { background: rgba(255, 255, 255, 0.2); }
+.op-btn-danger-soft { background: #fff1f2; color: #be123c; border-color: #fecdd3; font-size: 11px; min-height: 32px; padding: 5px 8px; }
+.op-iniciada { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; border-radius: 10px; padding: 10px; font-size: 13px; font-weight: 700; text-align: center; }
+.op-aguardando { background: #fffbeb; color: #92400e; border: 1px solid #fde68a; border-radius: 10px; padding: 9px; font-size: 12px; font-weight: 600; }
+.op-aprovado { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; border-radius: 10px; padding: 9px; font-size: 12px; font-weight: 600; }
+.op-empty { font-size: 12px; color: #a1a1aa; font-style: italic; margin: 0; padding: 8px 0; }
+.op-erro { color: #be123c; font-style: normal; }
+.op-ok { color: #047857; }
+.op-solic-list { display: flex; flex-direction: column; gap: 8px; }
+.op-solic-item { background: #fff; border: 1px solid #e4e4e7; border-radius: 10px; padding: 10px 12px; }
+.op-solic-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; color: #18181b; }
+.op-solic-meta { font-size: 11px; color: #71717a; margin-top: 3px; }
+
+.op-modal {
+  position: fixed; inset: 0; z-index: 80; background: rgba(24, 24, 27, 0.55);
+  backdrop-filter: blur(2px); display: flex; align-items: center; justify-content: center; padding: 14px;
+}
+.op-modal.hidden { display: none; }
+.op-modal-card {
+  background: #fff; border-radius: 16px; width: 100%; max-width: 680px; max-height: 92vh;
+  display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 24px 60px -20px rgba(0, 0, 0, 0.5);
+}
+.op-modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 14px 16px; border-bottom: 1px solid #e4e4e7; }
+.op-modal-head h3 { margin: 0; font-size: 15px; font-weight: 700; color: #18181b; }
+.op-modal-head p { margin: 2px 0 0; font-size: 11px; color: #71717a; }
+.op-modal-head .op-btn-ghost { background: #f4f4f5; color: #3f3f46; border-color: #e4e4e7; min-height: 36px; padding: 6px 10px; }
+.op-modal-upload { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 16px; background: #fafafa; border-bottom: 1px solid #f4f4f5; }
+.op-upload-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 42px;
+  padding: 8px 14px; border-radius: 10px; background: #18181b; color: #fff; font-size: 13px; font-weight: 700; cursor: pointer;
+}
+.op-upload-btn input[type="file"] { display: none; }
+.op-input { flex: 1; min-width: 160px; min-height: 42px; border: 1px solid #d4d4d8; border-radius: 10px; padding: 8px 12px; font-size: 14px; background: #fff; }
+.op-fotos-status { font-size: 12px; color: #52525b; padding: 0 16px; margin: 8px 0 0; min-height: 16px; }
+.op-fotos-grid { padding: 12px 16px 18px; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+.op-foto-card { border: 1px solid #e4e4e7; border-radius: 10px; overflow: hidden; background: #fff; display: flex; flex-direction: column; }
+.op-foto-thumb { display: block; aspect-ratio: 1 / 1; background: #f4f4f5; overflow: hidden; }
+.op-foto-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.op-foto-meta { padding: 6px 8px; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.op-foto-nome { font-size: 11px; font-weight: 600; color: #3f3f46; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.op-foto-data { font-size: 10px; color: #a1a1aa; }
+.op-foto-card .op-btn-danger-soft { margin: 0 8px 8px; }
+.op-foto-outro { font-size: 10px; color: #a1a1aa; padding: 0 8px 8px; }
+@media (max-width: 640px) {
+  .op-grid { grid-template-columns: 1fr; }
+  .op-modal { padding: 0; }
+  .op-modal-card { max-width: 100%; width: 100%; height: 100dvh; max-height: 100dvh; border-radius: 0; }
+  .op-fotos-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .op-btn-big { min-height: 56px; }
+}

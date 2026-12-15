@@ -107,8 +107,11 @@
     const controlador = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const timer = controlador ? setTimeout(() => controlador.abort(), limite) : null;
     try {
+      const tokenAuth = (cfg && cfg.apiToken) || (function () {
+        try { return window.localStorage.getItem('auth_token_v1') || ''; } catch (_) { return ''; }
+      })();
       const resposta = await fetch(base + '/bootstrap', {
-        headers: { Accept: 'application/json' },
+        headers: Object.assign({ Accept: 'application/json' }, tokenAuth ? { Authorization: 'Bearer ' + tokenAuth } : {}),
         cache: 'no-store',
         signal: controlador ? controlador.signal : undefined
       });
@@ -451,9 +454,37 @@
     }
   });
 
-  // Inicialização idiomática: espera o DOM e monta os templates antes de renderizar.
-  function iniciar() {
+  // Inicialização após autenticação: monta a interface conforme o perfil.
+  window.__iniciarAppAutenticada = function (usuario) {
+    if (!usuario || !usuario.perfil) return;
+    if (usuario.perfil === 'eletricista') {
+      if (window.Operacao && typeof window.Operacao.montarInterfaceEletricista === 'function') {
+        window.Operacao.montarInterfaceEletricista(usuario);
+      }
+      return;
+    }
+    if (window.Auth && typeof window.Auth.montarInterfaceGerente === 'function') {
+      window.Auth.montarInterfaceGerente(usuario);
+    }
+    montarTemplates();
+    inicializarAplicacao().catch(erro => {
+      console.error('[boot] Falha na inicialização:', erro);
+      avisar('Falha ao inicializar a aplicação: ' + ((erro && erro.message) || erro) +
+        '. Recarregue com Ctrl+F5; seus dados no D1 não foram alterados.', 'erro');
+    });
+  };
+
+  // Inicialização idiomática: espera o DOM, exige login e então monta a tela.
+  async function iniciar() {
     console.log('[dbg] iniciar() chamado');
+    if (window.Auth && typeof window.Auth.exigirLogin === 'function') {
+      let usuario = null;
+      try { usuario = await window.Auth.exigirLogin(); }
+      catch (erro) { console.error('[auth] falha ao verificar login:', erro); }
+      if (!usuario) return; // tela de login exibida
+      window.__iniciarAppAutenticada(usuario);
+      return;
+    }
     montarTemplates();
     inicializarAplicacao().catch(erro => {
       console.error('[boot] Falha na inicialização:', erro);

@@ -222,9 +222,14 @@ async function resetarEstoqueCompleto() {
     }
 
     try {
+        let tokenAuth = '';
+        try { tokenAuth = window.localStorage.getItem('auth_token_v1') || ''; } catch (_) {}
         const resposta = await fetch('/api/estoque/reset-movimentacoes', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+            headers: Object.assign(
+                { 'Content-Type': 'application/json', Accept: 'application/json' },
+                tokenAuth ? { Authorization: 'Bearer ' + tokenAuth } : {}
+            ),
             body: JSON.stringify({ senha, confirmacao: frase, justificativa: justificativa.trim() })
         });
         const corpo = await resposta.json().catch(() => ({}));

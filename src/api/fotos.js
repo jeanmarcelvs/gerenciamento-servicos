@@ -60,6 +60,7 @@ export function linhaParaFoto(linha) {
     tamanho: Number(linha.tamanho) || 0,
     descricao: linha.descricao || '',
     criadoEm: linha.criado_em || '',
+    usuarioId: linha.usuario_id || '',
     url: `/api/fotos/${encodeURIComponent(linha.id)}/arquivo`
   };
 }
@@ -108,10 +109,16 @@ export function criarFoto(request, env) {
     }
     const contentType = tipoBruto === 'image/jpg' ? 'image/jpeg' : tipoBruto;
 
+    const usuario = env.USUARIO_ATUAL || null;
+    const ehEletricista = !!(usuario && usuario.perfil !== 'gerente');
     const clienteId = texto(form.get('clienteId'), 'clienteId', { obrigatorio: true, max: 120 });
     const tarefaIdBruto = texto(form.get('tarefaId'), 'tarefaId', { max: 120 });
     const tarefaId = tarefaIdBruto && tarefaIdBruto.toLowerCase() !== 'null' ? tarefaIdBruto : null;
     const descricao = texto(form.get('descricao'), 'descricao', { max: 500 });
+
+    if (ehEletricista && !tarefaId) {
+      throw new HttpError(403, 'O eletricista só pode enviar fotos vinculadas a uma tarefa aberta.');
+    }
 
     const cliente = await buscar(env.DB, 'SELECT id FROM clientes WHERE id = ?', [clienteId]);
     if (!cliente) throw new HttpError(404, `Cadastro (cliente) "${clienteId}" não encontrado.`);
@@ -119,12 +126,20 @@ export function criarFoto(request, env) {
     if (tarefaId) {
       const tarefa = await buscar(
         env.DB,
-        'SELECT id, cliente_id FROM cliente_tarefas WHERE id = ?',
+        'SELECT id, cliente_id, kanban_status, inicio_operacao_por FROM cliente_tarefas WHERE id = ?',
         [tarefaId]
       );
       if (!tarefa) throw new HttpError(404, `Tarefa "${tarefaId}" não encontrada.`);
       if (tarefa.cliente_id !== clienteId) {
         throw new HttpError(400, 'A tarefa informada não pertence ao cliente informado.');
+      }
+      if (ehEletricista) {
+        if (tarefa.kanban_status === 'concluida' || tarefa.kanban_status === 'cancelada') {
+          throw new HttpError(403, 'Tarefa concluída ou cancelada: não é possível enviar fotos.');
+        }
+        if (tarefa.inicio_operacao_por && tarefa.inicio_operacao_por !== usuario.id) {
+          throw new HttpError(403, 'Esta tarefa está em execução por outro eletricista.');
+        }
       }
     }
 
@@ -145,9 +160,9 @@ export function criarFoto(request, env) {
     try {
       await executar(
         env.DB,
-        `INSERT INTO fotos (id, cliente_id, tarefa_id, chave, nome_arquivo, content_type, tamanho, descricao, criado_em)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [id, clienteId, tarefaId, chave, nomeArquivo, contentType, arquivo.size, descricao, criadoEm]
+        `INSERT INTO fotos (id, cliente_id, tarefa_id, chave, nome_arquivo, content_type, tamanho, descricao, criado_em, usuario_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [id, clienteId, tarefaId, chave, nomeArquivo, contentType, arquivo.size, descricao, criadoEm, usuario ? usuario.id : '']
       );
     } catch (erro) {
       // Rollback do objeto para não deixar lixo no bucket se o D1 falhar.
@@ -185,6 +200,11 @@ export function listarFotos(request, env) {
         params.push(tarefaIdParam);
       }
     }
+    const usuario = env.USUARIO_ATUAL || null;
+    if (usuario && usuario.perfil !== 'gerente') {
+      condicoes.push("(usuario_id = ? OR tarefa_id IN (SELECT id FROM cliente_tarefas WHERE kanban_status NOT IN ('concluida', 'cancelada')))");
+      params.push(usuario.id);
+    }
     const where = condicoes.length ? `WHERE ${condicoes.join(' AND ')}` : '';
     const linhas = await todos(
       env.DB,
@@ -207,6 +227,15 @@ export function servirArquivoFoto(request, env, id) {
     const bucket = obterBucket(env);
     const linha = await buscar(env.DB, 'SELECT * FROM fotos WHERE id = ?', [id]);
     if (!linha) throw new HttpError(404, 'Foto não encontrada.');
+
+    const usuario = env.USUARIO_ATUAL || null;
+    if (usuario && usuario.perfil !== 'gerente' && linha.usuario_id !== usuario.id) {
+      const tarefa = linha.tarefa_id
+        ? await buscar(env.DB, 'SELECT kanban_status FROM cliente_tarefas WHERE id = ?', [linha.tarefa_id])
+        : null;
+      const aberta = !!(tarefa && tarefa.kanban_status !== 'concluida' && tarefa.kanban_status !== 'cancelada');
+      if (!aberta) throw new HttpError(403, 'Sem permissão para visualizar esta foto.');
+    }
 
     const objeto = await bucket.get(linha.chave);
     if (!objeto) throw new HttpError(404, 'Arquivo da foto não encontrado no armazenamento (R2).');
@@ -232,6 +261,11 @@ export function removerFoto(request, env, id) {
     if (request.method === 'OPTIONS') return preflight(['GET', 'DELETE']);
     if (request.method !== 'DELETE') return metodoNaoPermitido(['DELETE']);
 
+    const usuario = env.USUARIO_ATUAL || null;
+    if (usuario && usuario.perfil !== 'gerente') {
+      throw new HttpError(403, 'Exclusão direta permitida apenas ao gerente. Use a solicitação de exclusão.');
+    }
+
     const bucket = obterBucket(env);
     const linha = await buscar(env.DB, 'SELECT * FROM fotos WHERE id = ?', [id]);
     if (!linha) throw new HttpError(404, 'Foto não encontrada.');
@@ -244,5 +278,58 @@ export function removerFoto(request, env, id) {
     }
     await executar(env.DB, 'DELETE FROM fotos WHERE id = ?', [id]);
     return semConteudo();
+  });
+}
+
+/** POST /api/fotos/:id/solicitar-exclusao — eletricista solicita exclusão de foto própria. */
+export function solicitarExclusaoFoto(request, env, id) {
+  return tratarErros(async () => {
+    if (request.method === 'OPTIONS') return preflight(['POST']);
+    if (request.method !== 'POST') return metodoNaoPermitido(['POST']);
+
+    const usuario = env.USUARIO_ATUAL || null;
+    if (!usuario) throw new HttpError(401, 'Não autenticado.');
+    const foto = await buscar(env.DB, 'SELECT * FROM fotos WHERE id = ?', [id]);
+    if (!foto) throw new HttpError(404, 'Foto não encontrada.');
+    if (!foto.usuario_id || foto.usuario_id !== usuario.id) {
+      throw new HttpError(403, 'Somente fotos enviadas por você podem ter exclusão solicitada.');
+    }
+
+    const pendente = await buscar(
+      env.DB,
+      "SELECT * FROM solicitacoes_exclusao_foto WHERE foto_id = ? AND usuario_id = ? AND status = 'pendente' LIMIT 1",
+      [id, usuario.id]
+    );
+    if (pendente) {
+      return json({
+        ok: true, jaSolicitada: true,
+        mensagem: 'Já existe uma solicitação de exclusão pendente para esta foto.',
+        solicitacao: { id: pendente.id, status: pendente.status, solicitadoEm: pendente.solicitado_em }
+      }, 200);
+    }
+
+    let motivo = '';
+    try {
+      const txt = await request.text();
+      if (txt && txt.trim()) {
+        const corpo = JSON.parse(txt);
+        motivo = String((corpo && corpo.motivo) || '').slice(0, 500);
+      }
+    } catch (_) {}
+
+    const solicitacaoId = novoId('se_');
+    const agora = agoraISO();
+    await executar(
+      env.DB,
+      `INSERT INTO solicitacoes_exclusao_foto
+         (id, foto_id, usuario_id, solicitado_em, status, decidido_por, decidido_em, motivo)
+       VALUES (?, ?, ?, ?, 'pendente', '', '', ?)`,
+      [solicitacaoId, id, usuario.id, agora, motivo]
+    );
+    return json({
+      ok: true,
+      mensagem: 'Solicitação de exclusão enviada ao gerente.',
+      solicitacao: { id: solicitacaoId, status: 'pendente', solicitadoEm: agora, motivo }
+    }, 201);
   });
 }
